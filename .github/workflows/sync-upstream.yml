@@ -163,13 +163,19 @@ jobs:
           for tag in ${tags}; do
             echo "== ${tag}"
             if ! gh release view "${tag}" --repo "${ours}" > /dev/null 2>&1; then
-              gh release view "${tag}" --repo "${up}" --json body --jq '.body // ""' > "${tmp}/body.md"
-              title="$(gh release view "${tag}" --repo "${up}" --json name --jq '.name // ""')"
+              if ! gh release view "${tag}" --repo "${up}" --json body --jq '.body // ""' > "${tmp}/body.md" 2>/dev/null; then
+                echo "::warning::${tag} 上游 Release 读取失败，跳过，下次运行重试"
+                continue
+              fi
+              title="$(gh release view "${tag}" --repo "${up}" --json name --jq '.name // ""' 2>/dev/null)"
               [ -n "${title}" ] || title="${tag}"
-              gh release create "${tag}" --repo "${ours}" --title "${title}" --notes-file "${tmp}/body.md" --target main
+              if ! gh release create "${tag}" --repo "${ours}" --title "${title}" --notes-file "${tmp}/body.md" --target main; then
+                echo "::warning::${tag} 本仓库 Release 创建失败，下次运行重试"
+                continue
+              fi
             fi
-            ours_assets="$(gh release view "${tag}" --repo "${ours}" --json assets --jq '.assets[].name')"
-            up_assets="$(gh release view "${tag}" --repo "${up}" --json assets --jq '.assets[].name')"
+            ours_assets="$(gh release view "${tag}" --repo "${ours}" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+            up_assets="$(gh release view "${tag}" --repo "${up}" --json assets --jq '.assets[].name' 2>/dev/null || true)"
             for name in ${up_assets}; do
               # 镜像可安装包：Android APK、浏览器 Web 包 zip、DSH 插件 tgz；未签名 hap 与校验清单 txt 不入库
               case "${name}" in
@@ -179,8 +185,11 @@ jobs:
               if printf '%s\n' "${ours_assets}" | grep -qxF "${name}"; then
                 continue
               fi
-              gh release download "${tag}" --repo "${up}" --pattern "${name}" --dir "${tmp}/dl"
-              gh release upload "${tag}" "${tmp}/dl/${name}" --repo "${ours}"
+              if ! gh release download "${tag}" --repo "${up}" --pattern "${name}" --dir "${tmp}/dl"; then
+                echo "::warning::${name} 下载失败，下次运行重试"; continue
+              fi
+              gh release upload "${tag}" "${tmp}/dl/${name}" --repo "${ours}" \
+                || echo "::warning::${name} 上传失败，下次运行重试"
             done
           done
 
