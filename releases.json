@@ -25,6 +25,11 @@
         "name": "dsh-remote-harmony-v0.6.9-unsigned.hap",
         "size": 2026097,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.9/dsh-remote-harmony-v0.6.9-unsigned.hap"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 288,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.9/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:52:54Z",
@@ -57,6 +62,11 @@
         "name": "dsh-remote-harmony-v0.6.8-unsigned.hap",
         "size": 2015360,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.8/dsh-remote-harmony-v0.6.8-unsigned.hap"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 288,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.8/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:53:07Z",
@@ -89,6 +99,11 @@
         "name": "dsh-remote-harmony-v0.6.7-unsigned.hap",
         "size": 1939273,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.7/dsh-remote-harmony-v0.6.7-unsigned.hap"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 288,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.7/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:53:21Z",
@@ -121,6 +136,11 @@
         "name": "dsh-remote-harmony-v0.6.6-unsigned.hap",
         "size": 1184260,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.6/dsh-remote-harmony-v0.6.6-unsigned.hap"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 288,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.6/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:53:33Z",
@@ -148,6 +168,11 @@
         "name": "dsh-remote-browser-v0.6.5.zip",
         "size": 150019,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.5/dsh-remote-browser-v0.6.5.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 288,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.5/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:53:44Z",
@@ -170,6 +195,11 @@
         "name": "dsh-remote-browser-v0.6.4.zip",
         "size": 149913,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.4/dsh-remote-browser-v0.6.4.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 286,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.4/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:53:56Z",
@@ -192,6 +222,11 @@
         "name": "dsh-remote-browser-v0.6.3.zip",
         "size": 149913,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.3/dsh-remote-browser-v0.6.3.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.3/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:54:07Z",
@@ -214,6 +249,11 @@
         "name": "dsh-remote-browser-v0.6.2.zip",
         "size": 149659,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.2/dsh-remote-browser-v0.6.2.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.2/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:54:19Z",
@@ -236,6 +276,11 @@
         "name": "dsh-remote-browser-v0.6.0.zip",
         "size": 149659,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.0/dsh-remote-browser-v0.6.0.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.0/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:54:29Z",
@@ -258,6 +303,11 @@
         "name": "dsh-remote-browser-v0.5.23.zip",
         "size": 149404,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.23/dsh-remote-browser-v0.5.23.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.23/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:54:39Z",
@@ -280,6 +330,11 @@
         "name": "dsh-remote-browser-v0.5.22.zip",
         "size": 70370,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.22/dsh-remote-browser-v0.5.22.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.22/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:54:50Z",
@@ -302,6 +357,11 @@
         "name": "dsh-remote-browser-v0.5.21.zip",
         "size": 70370,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.21/dsh-remote-browser-v0.5.21.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.21/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:01Z",
@@ -324,6 +384,11 @@
         "name": "dsh-remote-browser-v0.5.20.zip",
         "size": 70370,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.20/dsh-remote-browser-v0.5.20.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.20/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:12Z",
@@ -346,6 +411,11 @@
         "name": "dsh-remote-browser-v0.5.19.zip",
         "size": 70371,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.19/dsh-remote-browser-v0.5.19.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.19/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:23Z",
@@ -368,6 +438,11 @@
         "name": "dsh-remote-browser-v0.5.18.zip",
         "size": 69348,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.18/dsh-remote-browser-v0.5.18.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.18/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:34Z",
@@ -395,6 +470,11 @@
         "name": "dsh-remote-browser-v0.5.17.zip",
         "size": 69347,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.17/dsh-remote-browser-v0.5.17.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.17/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:45Z",
@@ -417,6 +497,11 @@
         "name": "dsh-remote-browser-v0.5.15.zip",
         "size": 69348,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.15/dsh-remote-browser-v0.5.15.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.15/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:55:59Z",
@@ -439,6 +524,11 @@
         "name": "dsh-remote-browser-v0.5.14.zip",
         "size": 69331,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.14/dsh-remote-browser-v0.5.14.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.14/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:56:10Z",
@@ -461,6 +551,11 @@
         "name": "dsh-remote-browser-v0.5.13.zip",
         "size": 69331,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.13/dsh-remote-browser-v0.5.13.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.13/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:56:21Z",
@@ -483,6 +578,11 @@
         "name": "dsh-remote-browser-v0.5.12.zip",
         "size": 69306,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.12/dsh-remote-browser-v0.5.12.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.12/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:56:32Z",
@@ -505,6 +605,11 @@
         "name": "dsh-remote-browser-v0.5.11.zip",
         "size": 69306,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.11/dsh-remote-browser-v0.5.11.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.11/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:56:42Z",
@@ -527,6 +632,11 @@
         "name": "dsh-remote-browser-v0.5.10.zip",
         "size": 69305,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.10/dsh-remote-browser-v0.5.10.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.10/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:56:52Z",
@@ -549,6 +659,11 @@
         "name": "dsh-remote-browser-v0.5.8.zip",
         "size": 69307,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.8/dsh-remote-browser-v0.5.8.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.8/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:57:04Z",
@@ -571,6 +686,11 @@
         "name": "dsh-remote-browser-v0.5.7.zip",
         "size": 69307,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.7/dsh-remote-browser-v0.5.7.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.7/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:57:16Z",
@@ -593,6 +713,11 @@
         "name": "dsh-remote-browser-v0.5.5.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.5/dsh-remote-browser-v0.5.5.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.5/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T18:57:26Z",
@@ -615,6 +740,11 @@
         "name": "dsh-remote-browser-v0.5.4.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.4/dsh-remote-browser-v0.5.4.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.4/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:00:44Z",
@@ -637,6 +767,11 @@
         "name": "dsh-remote-browser-v0.5.3.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.3/dsh-remote-browser-v0.5.3.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.3/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:01:00Z",
@@ -659,6 +794,11 @@
         "name": "dsh-remote-browser-v0.5.2.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.2/dsh-remote-browser-v0.5.2.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.2/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:01:17Z",
@@ -681,6 +821,11 @@
         "name": "dsh-remote-browser-v0.5.1.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.1/dsh-remote-browser-v0.5.1.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.1/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:01:32Z",
@@ -703,6 +848,11 @@
         "name": "dsh-remote-browser-v0.5.0.zip",
         "size": 69296,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.0/dsh-remote-browser-v0.5.0.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 190,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.5.0/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:01:49Z",
@@ -725,6 +875,11 @@
         "name": "dsh-remote-browser-v0.4.27.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.27/dsh-remote-browser-v0.4.27.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.27/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:02:04Z",
@@ -747,6 +902,11 @@
         "name": "dsh-remote-browser-v0.4.26.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.26/dsh-remote-browser-v0.4.26.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.26/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:02:21Z",
@@ -769,6 +929,11 @@
         "name": "dsh-remote-browser-v0.4.25.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.25/dsh-remote-browser-v0.4.25.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.25/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:02:37Z",
@@ -796,6 +961,11 @@
         "name": "dsh-remote-browser-v0.4.22.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.22/dsh-remote-browser-v0.4.22.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.22/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:02:54Z",
@@ -818,6 +988,11 @@
         "name": "dsh-remote-browser-v0.4.19.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.19/dsh-remote-browser-v0.4.19.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.19/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:03:23Z",
@@ -840,6 +1015,11 @@
         "name": "dsh-remote-browser-v0.4.17.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.17/dsh-remote-browser-v0.4.17.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.17/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:03:39Z",
@@ -862,6 +1042,11 @@
         "name": "dsh-remote-browser-v0.4.16.zip",
         "size": 69206,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.16/dsh-remote-browser-v0.4.16.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 192,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.16/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:03:56Z",
@@ -879,6 +1064,11 @@
         "name": "dsh-remote-android-v0.4.14.apk",
         "size": 75973220,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.14/dsh-remote-android-v0.4.14.apk"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 95,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.14/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:04:12Z",
@@ -896,6 +1086,11 @@
         "name": "dsh-remote-android-v0.4.13.apk",
         "size": 75944360,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.13/dsh-remote-android-v0.4.13.apk"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 95,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.13/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:04:25Z",
@@ -913,6 +1108,11 @@
         "name": "dsh-remote-android-v0.4.10.apk",
         "size": 75930820,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.10/dsh-remote-android-v0.4.10.apk"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 95,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.10/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:04:38Z",
@@ -930,6 +1130,11 @@
         "name": "dsh-remote-android-v0.4.9.apk",
         "size": 75925492,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.9/dsh-remote-android-v0.4.9.apk"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 94,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.9/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:04:51Z",
@@ -947,6 +1152,11 @@
         "name": "dsh-remote-android-v0.4.2.apk",
         "size": 75833944,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.2/dsh-remote-android-v0.4.2.apk"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 94,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.4.2/SHA256SUMS.txt"
       }
     ],
     "date": "2026-12-06T19:05:04Z",
