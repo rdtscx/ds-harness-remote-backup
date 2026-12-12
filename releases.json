@@ -2,6 +2,43 @@
   {
     "assets": [
       {
+        "name": "ds-harness-remote-0.6.10.tgz",
+        "size": 1266033,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/ds-harness-remote-0.6.10.tgz"
+      },
+      {
+        "name": "ds-harness-remote-tui-0.6.10.tgz",
+        "size": 3064,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/ds-harness-remote-tui-0.6.10.tgz"
+      },
+      {
+        "name": "ds-remote-0.6.10.tgz",
+        "size": 1257144,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/ds-remote-0.6.10.tgz"
+      },
+      {
+        "name": "dsh-remote-android-v0.6.10.apk",
+        "size": 88024165,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/dsh-remote-android-v0.6.10.apk"
+      },
+      {
+        "name": "dsh-remote-browser-v0.6.10.zip",
+        "size": 153112,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/dsh-remote-browser-v0.6.10.zip"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 378,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.10/SHA256SUMS.txt"
+      }
+    ],
+    "date": "2026-12-12T05:30:34Z",
+    "name": "v0.6.10",
+    "tag": "v0.6.10"
+  },
+  {
+    "assets": [
+      {
         "name": "ds-harness-remote-0.6.9.tgz",
         "size": 1136508,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.9/ds-harness-remote-0.6.9.tgz"
