@@ -200,7 +200,7 @@ REST/Control JSON 中的 key、nonce、handshake 和 ciphertext 使用无 paddin
 
 Host 和 Client 的首次账号归属必须携带由同一 Server 签发的站点账号 Bearer token；
 同一安装的相反角色可按 §8.1.2 从已有 device credential 继承 owner。插件默认连接
-`https://dsh.r2049.cn`，也可以由用户配置自定义 Server；登录、注册和 refresh 使用配置的账号 Server。支持分线路由时，Host 通过 `GET /api/v1/routing/host`、Client 通过 `GET /api/v1/routing/hosts/{hostId}` 查询该 Host 的 Gateway。Control WebSocket 和连接专属 TURN 请求走经校验的线路。官方部署只接受预设的同环境 Gateway，自部署默认使用配置的站点，不能把凭据发往响应提供的任意地址。注册成功后，Server 为同一账号下的 Host 与 Client 自动
+`https://dsh.r2049.cn`，也可以由用户配置自定义 Server；登录、注册和 refresh 使用配置的账号 Server。支持分线路由时，Host 通过 `GET /api/v1/routing/host`、Client 通过 `GET /api/v1/routing/hosts/{hostId}` 查询该 Host 的 Gateway。Control WebSocket 和连接专属 TURN 请求走经校验的线路。配置的 Server 负责为共享 Gateway 指定地址，节点 ID 独立于域名。跨站 Gateway 必须使用 HTTPS 和同主机、同端口的 WSS。仅用户已配置的 HTTP 站点可以继续使用原站点的 HTTP 和 WS。注册成功后，Server 为同一账号下的 Host 与 Client 自动
 建立或恢复 membership。
 
 请求：
@@ -616,7 +616,7 @@ ACP `workspaceFiles/*` 只读调用收到 `RESPONSE_TOO_LARGE` 时可通过 ACP 
 
 每方向维护独立 nonce/counter。重复、过旧、认证失败、超限或连接不匹配 frame 必须关闭 secure channel。新业务连接重新执行 Noise 握手。长期连接的 rekey 阈值和最大生命周期仍待定义，见 [TODO](TODO.md)。
 
-`fixtures/crypto/v1/noise-ik.json` 固定双方 static key、ephemeral private key、prologue、握手消息、
+`packages/protocol/fixtures/crypto/v1/noise-ik.json` 固定双方 static key、ephemeral private key、prologue、握手消息、
 传输密文和 counter。其他实现必须产生相同的无填充 base64url 输出。
 这些输出是 protocol v1 的 compatibility baseline。实现或依赖升级不得直接重写该向量。
 有意改变 wire output 时必须发布新协议版本和新向量。
@@ -1348,7 +1348,7 @@ RPC 时仍收到原有格式。显式字节窗口继续使用原有 RPC。
   UTF-8 JSON 头和原始文件字节。JSON 头是去除 `result.data` 的普通 `rpc.response`，
   最多 4 KiB。原始负载至少 1 字节。共享编解码器允许已协商的原文件下载块最大 1 MiB，
   整图预览仍使用 512 KiB。整个响应仍由既有 Noise 加密和 48 KiB secure fragments
-  承载。固定向量见 [binary-read.json](../fixtures/protocol/v1/workspace/binary-read.json)。
+  承载。固定向量见 [binary-read.json](../packages/protocol/fixtures/protocol/v1/workspace/binary-read.json)。
 
 #### `workspace.download.binary.v1`
 
@@ -1989,7 +1989,7 @@ Control ping/pong 的 nonce 可用于估计 Server RTT。
   `CONNECTION_FAILED` 同义。这只说明对端不再应答（与网络分区不可区分），是可重试的
   连接故障，可以像网络分区一样保留租约内的会话并重新授权/加密握手，不能重放业务请求，
   **不得**据此判定 Server 重启。
-- `1013` / `rediscover gateway` 通知支持线路发现的端点重新查询目标 Gateway。
+- `1013` / `rediscover gateway` 通知支持线路发现的端点清除该 Host 的线路缓存，随后通过原 Server 的 HTTP 发现接口重新查询。关闭原因不携带目标地址。其他 `1013` 关闭原因沿用各自语义。
 - 其余 reason 一律不属于以上两种语义：`4001` 的其他 reason 仍可能是授权失败，
   `4008`（非法控制帧）、`4011`（协议版本不支持）、`4002`（凭据失效，走刷新流程）等仍须
   停止自动恢复或走各自的专用流程；`4003`/`4004` 永不保留。未识别的 code 不做保留，
@@ -2168,7 +2168,7 @@ Control 和 RPC 的错误码字段均接受非空扩展字符串。子系统扩�
 
 ## 26. Conformance 测试
 
-共享[协议向量清单](../fixtures/protocol/v1/manifest.json)覆盖帧解析、版本与能力协商、凭据格式、大小限制、带内传输升级 RPC 名称和工作区二进制帧头校验。另有独立的 [Noise IK](../fixtures/crypto/v1/noise-ik.json)、[配对证明](../fixtures/pairing/v1/proof.json)、[二进制工作区响应](../fixtures/protocol/v1/workspace/binary-read.json) 与 [secure message 上限协商](../fixtures/protocol/v1/negotiation/secure-message-limit.json) 向量。
+共享[协议向量清单](../packages/protocol/fixtures/protocol/v1/manifest.json)覆盖帧解析、版本与能力协商、凭据格式、大小限制、带内传输升级 RPC 名称和工作区二进制帧头校验。另有独立的 [Noise IK](../packages/protocol/fixtures/crypto/v1/noise-ik.json)、[配对证明](../packages/protocol/fixtures/pairing/v1/proof.json)、[二进制工作区响应](../packages/protocol/fixtures/protocol/v1/workspace/binary-read.json) 与 [secure message 上限协商](../packages/protocol/fixtures/protocol/v1/negotiation/secure-message-limit.json) 向量。
 
 以下为实现相应能力时的 conformance 要求，涉及连接状态、授权与文件系统的行为还需用端点测试验证。
 

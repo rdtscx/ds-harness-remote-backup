@@ -26,6 +26,25 @@ export { BINARY_WORKSPACE_READ_CAPABILITY } from './binary-workspace-read.js'
 import { encodeBinaryUpload, decodeBinaryUpload } from './binary-upload.js'
 export { BINARY_UPLOAD_CAPABILITY, BINARY_UPLOAD_CHUNK_BYTES } from './binary-upload.js'
 export * from './loopback.js'
+
+// A device may miss a rediscovery hint while offline. Cache hits never extend this deadline.
+export const GATEWAY_CACHE_MS = 5 * 60_000
+
+export function isGatewayOrigin(server: string, api: unknown): api is string {
+  if (typeof api !== 'string') return false
+  if (api === server) return true
+  try {
+    const url = new URL(api)
+    return url.origin === api && url.protocol === 'https:'
+  } catch { return false }
+}
+
+/** The authenticated discovery response owns the mapping. Never derive a hostname from the opaque ID. */
+export function sharedGatewayOrigin(server: string, id: unknown, api: unknown, ws: unknown): string | undefined {
+  if (typeof id !== 'string' || !id.trim() || !isGatewayOrigin(server, api)) return undefined
+  return ws === api.replace(/^http/, 'ws') + '/ws/v1/connect' ? api : undefined
+}
+
 import { parseWireJson } from './wire-json.js'
 export { parseWireJson } from './wire-json.js'
 import {

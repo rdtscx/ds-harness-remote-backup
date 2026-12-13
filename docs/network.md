@@ -38,6 +38,12 @@ LAN -> P2P -> TURN -> Relay
 
 Remote Server 负责账号授权、设备在线状态、连接协调、WebRTC signaling、短期 TURN credential 下发和 Relay 路由。本仓库另提供单账号最小 `apps/server`；完整多账号 Server、Remote Web 和 Admin 位于独立仓库。
 
+### 按 Host 发现网关
+
+Android、iOS 和 HarmonyOS 在本地没有有效线路缓存时向原 Server 查询 `GET /api/v1/routing/hosts/{id}`。旧版普通线路缓存不会阻止切换。服务端返回 `lane=standard` 且包含 `gatewayId` 时，客户端直接采用所配 Server 下发的域名与端口，跨站时校验 HTTPS 地址和同主机、同端口的 WSS 路径 `/ws/v1/connect`。节点 ID 独立于域名，扩容无需更新客户端名单。没有 ID 时使用原普通入口。缓存按 Server、账号、Client 设备和目标 Host 隔离，成功建连后保存 5 分钟，命中不续期。收到 `1013 / rediscover gateway` 或网关建连失败后清除该记录，下次连接重新查询。自部署使用相同规则。
+
+控制 WebSocket 和本次连接的 TURN 请求使用选中的网关。登录、设备身份和令牌刷新始终使用配置的 Server。缓存到期不打断现有会话。旧客户端可通过已配置跨网关转发的原入口连接共享 Host。
+
 ## 2. 三个网络平面
 
 DSH Remote 把网络通信分为三个职责不同的平面。
@@ -261,7 +267,8 @@ Server、Host、Client 都声明相应能力且双端确认授权租约后，健
 
 - 统一传输接口：`packages/webrtc/src/transport.ts`
 - Client 自适应选路：`packages/webrtc/src/adaptive-transport.ts`
-- WebRTC DataChannel：`packages/webrtc/src/rtc-data-channel.ts`
+- 通用 WebRTC DataChannel、分片和选路诊断：[ds-harness-remote-p2p](../packages/p2p/README.md)。独立应用可用 `dsHarnessRemote.connect({ pairKey })` 自动匹配并验证双方持有同一密钥。默认信令地址为 `wss://share.r2049.cn/ws/v1/p2p`，显式指定 `host` 时仅使用该服务。双方的随机数、角色、会话标识及完整的 SDP offer 和 answer 一起参与 HMAC-SHA256 校验。底层 `RtcDataChannelTransport` 仍支持应用自行接入信令和认证。
+- DSH 适配层：`packages/webrtc/src/rtc.ts` 保留 `dsh` 通道名和原有 RTCH 分片格式，DSH 两端仍经 Noise 认证和加密。
 - Host signaling 与连接管理：`packages/plugin/src/server-connection.ts`
 - Client 连接编排：`packages/plugin/src/client-runtime.ts`
 - 规范性协议：[Remote Protocol v1 §10–14](protocol.md#10-control-channel)

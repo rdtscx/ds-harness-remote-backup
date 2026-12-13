@@ -1,7 +1,7 @@
-import { ControlLease } from '@dsh-remote/webrtc'
+import { ControlLease } from '@ds-harness-remote/webrtc'
 import { runScenarios, scenarioName } from '../../../scripts/test-scenarios.mjs'
-import { NoiseIkSession, createNoisePrologue, generateKeyPair, toBase64Url } from '@dsh-remote/crypto'
-import { createControlFrame, createEvent, createRpcRequest, createRpcResponse, decodeMessage, encodeMessage, SecureMessageCodec, type RemoteMessage } from '@dsh-remote/protocol'
+import { NoiseIkSession, createNoisePrologue, generateKeyPair, toBase64Url } from '@ds-harness-remote/crypto'
+import { createControlFrame, createEvent, createRpcRequest, createRpcResponse, decodeMessage, encodeMessage, SecureMessageCodec, type RemoteMessage } from '@ds-harness-remote/protocol'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectionController } from '../src/connection-controller.js'
 import type { ResolvedConfig } from '../src/config.js'
@@ -16,7 +16,7 @@ import { ServerCredentialStore } from '../src/server-credentials.js'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RtcDataChannelTransport, type RtcPeerConnectionFactory } from '@dsh-remote/webrtc'
+import { RtcDataChannelTransport, type RtcPeerConnectionFactory } from '@ds-harness-remote/webrtc'
 import {
   buildExternalNativeRtcFactory,
   disableExternalNativeRtc,
@@ -351,7 +351,7 @@ describe('HostServerConnection', () => {
         deviceId: 'host-1',
         clientVersion: PLUGIN_VERSION,
         harnessVersion: '0.1.0-rc.8',
-        capabilities: ['transport.relay.resume.v1', 'attention.signal.v1', 'transport.relay', 'transport.relay.attach', 'harness.api.v1'],
+        capabilities: ['transport.relay.resume.v1', 'attention.signal.v1', 'transport.relay', 'transport.relay.attach', 'harness.api.v1', 'gateway.discovery.v1'],
       },
     })
     socket.receive(createControlFrame('hello.ack', {
