@@ -200,7 +200,7 @@ REST/Control JSON 中的 key、nonce、handshake 和 ciphertext 使用无 paddin
 
 Host 和 Client 的首次账号归属必须携带由同一 Server 签发的站点账号 Bearer token；
 同一安装的相反角色可按 §8.1.2 从已有 device credential 继承 owner。插件默认连接
-`https://dsh.r2049.cn`，也可以由用户配置自定义 Server；登录、注册和 refresh 使用配置的账号 Server。支持分线路由时，Host 通过 `GET /api/v1/routing/host`、Client 通过 `GET /api/v1/routing/hosts/{hostId}` 查询该 Host 的 Gateway。Control WebSocket 和连接专属 TURN 请求走经校验的线路。配置的 Server 负责为共享 Gateway 指定地址，节点 ID 独立于域名。跨站 Gateway 必须使用 HTTPS 和同主机、同端口的 WSS。仅用户已配置的 HTTP 站点可以继续使用原站点的 HTTP 和 WS。注册成功后，Server 为同一账号下的 Host 与 Client 自动
+`https://dsh.r2049.cn`，也可以由用户配置自定义 Server；登录、注册和 refresh 使用配置的账号 Server。支持分线路由时，Host 通过 `GET /api/v1/routing/host`、Client 通过 `GET /api/v1/routing/hosts/{hostId}` 查询该 Host 的 Gateway。Control WebSocket 和连接专属 TURN 请求走经校验的线路。配置的 Server 为 `lane=standard` 和 `lane=pro` 指定 `apiBaseUrl` 与 `deviceWsUrl`。仅普通线路可附带非空字符串 `gatewayId`，不依赖 ID 推导域名。跨站 API 必须是无路径、凭据、查询和片段的 HTTPS origin，控制端点必须是同主机、同端口的 WSS，路径严格为 `/ws/v1/connect`。旧版普通线路若未指定节点且省略 WebSocket 地址，仅在 API 地址缺省或与配置地址一致时沿用原 Server。拒绝其他不完整或不匹配的响应。仅用户已配置的 HTTP 站点可以继续使用原站点的 HTTP 和 WS。注册成功后，Server 为同一账号下的 Host 与 Client 自动
 建立或恢复 membership。
 
 请求：
@@ -1352,7 +1352,7 @@ RPC 时仍收到原有格式。显式字节窗口继续使用原有 RPC。
 
 #### `workspace.download.binary.v1`
 
-支持该能力的桌面端可从工作区文件或图片的右键菜单下载原文件。它沿用
+支持该能力的桌面端和移动端可分块下载原文件，移动端也用它读取预览内容。它沿用
 `workspaceFiles/stat` 和显式范围的 `workspaceFiles/readBytes` 权限，绕过整文件预览的
 32 MiB 缓冲。普通 Relay/TURN 与未知路径最多 20 MiB，有效会员 Relay/TURN 最多 100 MiB。
 LAN/P2P 直连每个文件最多 1 GiB。Host 不写入文件。
@@ -1365,6 +1365,11 @@ LAN/P2P 直连每个文件最多 1 GiB。Host 不写入文件。
   字节，使用同一二进制响应格式。Host 每块复核路径、文件版本、范围和当前传输额度，
   最后一块发出前再次查询文件版本。变更、额度不足或乱序时终止。完成、断线或
   `workspace.download.close` 都会释放句柄，空闲句柄按既有 transfer 超时回收。
+- 额外声明 `workspace.download.office.v1` 后，Client 可在 open 增加 `office: "officeKit" | "officeToPdf"`。
+  Host 使用相同会话和路径调用已授权的前台转换，核对源文件路径、版本和完整输出。
+  描述符增加 `office: {absolutePath,version,generation,missingFonts}`，其中路径与版本对应源文件，
+  `totalBytes` 和传输额度按 PDF 实际字节计算。数据只通过上述二进制块发送。
+  每块复核源文件权限和版本，失败后禁止改走 JSON 重试。未指定 office 时只传原文件。
 - 桌面端通过认证后的本机控制路由领取短时一次性票据，浏览器通过同源的附件响应保存文件。
   票据绑定当前 Remote 连接。浏览器取消时关闭远端下载，响应按 HTTP 背压逐块获取。
 
@@ -1377,7 +1382,7 @@ Host 固定 allowlist 仅增加该只读 endpoint；预设切换继续使用官�
 ### Native sidebar: read-only files and Host-configurable terminal
 
 Harness `0.1.6-alpha.2` 原生侧栏通过现有 `harness.remote.*` carrier 传输；不新增 Harness wire format。
-Android 用户可显式下载工作区原文件到手机（Android 10+ 使用 MediaStore Downloads，Android 8–9 使用系统目录选择器）（每文件最多 100 MiB，包含恰好 100 MiB；独立于移动端预览上限：PDF 16 MiB、图片 8 MiB）。复用下述 `stat` / `readBytes` 分块读取及路径、版本、大小和取消校验，不新增 download RPC，不写 Host 文件；Office 下载保存原文件，转换后的 PDF 仅用于预览。
+移动端显式保存工作区原文件时按上述网络额度逐块写入，Office 转换后的 PDF 仅用于预览。离线阅读器的内存预算另计，PDF 最大 32 MiB，Office 转换源文件最大 50 MiB。旧 Host 未声明对应能力时保留范围读取或旧版转换响应，移动端仍校验当前网络额度。
 
 固定只读 allowlist：`workspaceFiles/list|stat|read|readBytes|readAll|readRelated|changes`，以及
 `officeKit/generation|render`、`officeToPdf/generation|render`。Host 官方 Session lookup、组合文件系统、分页与大小限制继续生效。
@@ -1528,6 +1533,12 @@ Remote 将图片投影到原生 user/message 与 session/attachment，仅返回�
 历史从该 AGY transcript 的引用恢复仍有效的附件，用户文案移除内部缓存引用。
 非工具 `agent.acp.frame` 可附带 Host 生成的 `replayed: true`（离线缓冲回放）与 `hostTurnActive: boolean`（投递时 Host 是否持有进行中的 Prompt）。外部客户端驱动的回合可能没有 Host Prompt，故 `false` 仅提示静默后只读核对历史，不能直接判定回合结束。旧 Host 缺省时沿用原有行为。客户端按订阅代次隔离回调，不跨订阅复用事件序号或重发输入。
 
+#### ACP 与 CodeX 实时回复图片分片
+
+当带内联图片的通知超过协商的单消息上限时，Host 可以在原 `agent.acp.frame` 或 `codex.app.frame` 事件的 data 中附加 `imageFragment: { id, index, count, method }`。仅允许 ACP `session/update` 的助手消息和工具输出，以及 CodeX `item/started`、`item/completed`、`turn/completed`。去掉图片 Base64 后的事件仍须符合单消息上限。普通事件、审批、请求和历史读取沿用原路径。
+
+Host 为每个拆分通知生成独立 UUID，保留 streamId 和投递标记，按序发送 2 至 256 片。每片 `frame.method` 固定为 `dsh/imageFragment`，`frame.params` 是原 params 的 JSON 文本片段，完整事件逐片校验协商上限并经同一加密连接发送。Client 每个订阅只保留一组，限 48 Mi 个 UTF-16 码元、120 秒。仅在域、streamId、UUID、原 method、总片数一致且 index 从 0 连续到 count − 1 时解析并投递一次。缺片、乱序、过期或无效 JSON 丢弃，普通帧中止残留组装。旧版 Client 无法显示此类超限实时图片，可通过会话历史恢复。夹具见 `packages/protocol/fixtures/protocol/v1/acp/image-fragments.json`。
+
 ACP transfer 不得接受 Client 提交的文件路径，不提供通用文件上传 RPC，也不写入项目目录。独立的工作区根目录上传仅通过 `workspace.upload.v1`，见 [Workspace upload](#workspace-upload)。权限类上游请求经 `agent.acp.respond` 回传，仅允许 `allow-once` / `reject-once` / `cancel`；禁止 `allow-always` 或其他持久授权。Host 按上游 `options[].kind` 的 `allow_once` / `reject_once` 映射本次请求真实 `optionId`（不可假设拒绝 ID 为 `reject-once`），仅接受唯一、有效的单次选项；`cancel` 取消待审批请求而不授权。权限回复不得附带任意 `result` 绕过映射。审批句柄绑定 Host 后端实例、会话与所有者连接，跨连接、重放、断线或重配后的旧句柄必须拒绝；无主或未知上游请求 fail closed，不向其他设备广播。Cursor 专属 plan/question 只保留明确的受限响应形状，不扩展通用 RPC。有序 `session/update` 与 `session/request_permission` 经 `agent.acp.frame` 下发；Host 生成的 requestHandle/sessionId/upstreamMethod 不得被上游字段覆盖。
 
 Web / Desktop 可在 Client 内存中把 ACP Workspace / Session 投影到原生 Harness UI，
@@ -1674,7 +1685,9 @@ active turn owner，并以 Host 生成的 opaque `requestHandle` 暴露。`codex
 Remote frame。
 
 Host 在最后一个 Codex stream 关闭或所属 Peer 断开后，自动对空闲 Thread 发送
-`thread/unsubscribe`。连接断开只撤销 mutation lease，不代表上游 Turn 已结束；运行状态独立
+`thread/unsubscribe`。由当前连接 `thread/start` 创建且尚未开始首轮的 Thread 可能没有持久化记录，
+关闭 stream 后仍保留，直到首轮开始、归档成功、创建方显式退订或断开连接。保留状态不授予访问权限。
+连接断开只撤销 mutation lease，不代表上游 Turn 已结束；运行状态独立
 保留，直到收到上游 `turn/completed` 或 terminal Thread status。未决审批同样阻止释放。
 释放前通过 Host 内部的 `thread/goal/get` 确认 Goal，并跟踪 `thread/goal/updated|cleared`；
 `active` Goal 跨 Turn 空闲期仍保留，完成、暂停、阻塞或预算/额度停止后还需等待当前 Turn 收尾。
