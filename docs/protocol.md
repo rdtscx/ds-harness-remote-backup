@@ -281,6 +281,30 @@ Authorization: Bearer <currentDeviceAccessToken>
 deviceId 或相同 role，并为新角色签发独立 token pair、同步同账号 membership。
 角色切换只复用账号归属，不得复用 Host/Client 私钥或 device token。
 
+### 8.1.3 重新授权已有设备
+
+长期离线的设备可能因 refresh token 过期而需要重新取得设备凭据，但已有配对客户端仍固定其
+`identityKey`。此类恢复不得通过普通注册接口隐式创建新记录，而使用显式重新授权：
+
+```http
+POST /api/v1/devices/reauthorize
+Authorization: Bearer <webAccountToken>
+```
+
+请求 body 与响应 schema 同 §8.1。Server 必须要求账号会话鉴权，并且仅当该 `deviceId`
+已存在、未撤销且 `role` 与 `identityKey` 完全匹配时签发新的 token pair；成功时保留原设备身份
+（客户端固定的公钥继续有效），清除该设备旧 token 并关闭其现有控制连接。续期只更新凭据，
+不以请求中的设备描述覆盖 Server 已保存的名称、平台、版本和授权范围。
+
+- 记录不存在：`404 DEVICE_NOT_FOUND`，不得创建新设备；
+- 记录已撤销：`403 DEVICE_REVOKED`，不得清除撤销墓碑或更换密钥；
+- `role` 或 `identityKey` 不匹配：`409 PEER_IDENTITY_MISMATCH`；
+- 未使用账号会话：`401 ACCOUNT_AUTH_REQUIRED`。
+
+该操作不得作为普通注册的替代：普通注册仍可按 §8.1 首次登记，重新授权仅面向已存在身份。
+旧版 Server 不认识该路由时返回 `404 METHOD_NOT_FOUND`；Client 必须 fail-closed 并报告不支持，
+不得回退到 `/api/v1/devices/register`，也不得在本地轮换 `deviceId` 或密钥。
+
 ### 8.2 Refresh
 
 `POST /api/v1/auth/refresh`
@@ -1219,8 +1243,8 @@ Session Reference、只读 `directoryPicker/list`、单次调用 `directoryPicke
 endpoints、只读 `remoteAccess/follow`，以及 Gateway 内部的 `$events` 和
 `$events/result`。明确禁止 `directoryPicker/pick`、
 `session/openWorkspacePath`、Settings/native open、动态 Cordis package/source/runtime 操作、
-Agent Preset copy/delete 和任何未列出的 endpoint。对于智能体协作（Agent Team），固定 allowlist 仅包含 `agentTeams/setEnabled` 一个 unary 端点，不按 `agentTeams/*` 命名空间开放其他方法，且禁止经 `harness.remote.stream.open` 打开。endpoint 必须命中代码内固定集合，不能
-根据 Typert registry 动态扩张。Harness 的目录列表可返回 `canCreateDirectory: true`。此时 Client 可单次调用 `directoryPicker/createDirectory`，传入 `{ args: { path, name } }`，在现有绝对父目录下创建一个未占用名称的子目录并返回绝对路径字符串。该操作不注册工作区，不自动重放。
+Agent Preset copy/delete 和任何未列出的 endpoint。对于智能体协作（Agent Team），固定 allowlist 仅包含 `agentTeams/setEnabled` 一个 unary 端点，不按 `agentTeams/*` 命名空间开放其他方法，且禁止经 `harness.remote.stream.open` 打开。内置 endpoint 必须命中代码内固定集合，不能
+根据 Typert registry 动态扩张。Host 本机可按 §25 第 7 项为第三方插件追加精确的一元调用，不能放行本机专属、账号、插件管理、桌面控制或通用文件系统接口。Harness 的目录列表可返回 `canCreateDirectory: true`。此时 Client 可单次调用 `directoryPicker/createDirectory`，传入 `{ args: { path, name } }`，在现有绝对父目录下创建一个未占用名称的子目录并返回绝对路径字符串。该操作不注册工作区，不自动重放。
 
 Harness 0.2.3-alpha.4 的 `models/catalog`、`models/initializeDefaultModel`、
 `desktopFiles/canOpen` 和 `desktopFiles/applications` 对应既有会话端点，仅接受 unary。
@@ -2203,7 +2227,7 @@ Control 和 RPC 的错误码字段均接受非空扩展字符串。子系统扩�
 4. TLS/WSS 不能替代 Noise secure channel。
 5. Client 不能请求通用 shell/filesystem RPC 绕过 Harness；原生 terminal、loopback 与经 capability 协商的 `workspace.upload.v1` 各自遵循固定边界。上传只写入 Host 为当前会话验证的根目录，不接受 Client 目标路径。
 6. Permission 只能映射 Harness 当前 request，默认 fail closed。
-7. `harness.remote.call.endpoint`、`codex.app.call.method` 与 `agent.acp.call.method` 必须命中各自编译期固定 allowlist；禁止通过对象反射、Typert/Cordis registry、service 名或任意 endpoint 扩权。
+7. `harness.remote.call.endpoint`、`codex.app.call.method` 与 `agent.acp.call.method` 必须命中各自编译期固定 allowlist；禁止通过对象反射、Typert/Cordis registry、service 名或任意 endpoint 扩权。唯一有界例外：Host 所有者可在本机显式批准精确 `<namespace>/<method>` 的第三方 Harness 一元端点（手动 `remoteRpcAllowlist` 与按包保存的 `remoteRpcPluginGrants` 默认为空，合计最多 64 条）。插件开关只批准用户确认的端点快照，调用时须复核包归属，注册表变化不得自动增加授权。内置命名空间、`$events*`、流、transfer 与插件管理路由始终拒绝，附加白名单仅适用于 unary `harness.remote.call`，不适用于 `openStream`，且远程客户端不得修改。
 8. 当前 Harness v1 只允许 Remote `allow_once`/`deny`，不得伪造 session grant。
 9. Device revoke 使 token、membership 和现有 connection 失效。
 10. 重放/乱序/身份不匹配的 secure frame 必须拒绝。
@@ -2434,7 +2458,7 @@ The additive `transport.webrtc.resume.v1` contract is specified in
 
 ## Device pairing v1
 
-The full Server and Remote plugin implement phone confirmation followed by one local Host code submission. New Hosts accept incoming connections only. See the [pairing contract and mobile integration](device-pairing-v1.md). This capability is not available in the bundled minimal `apps/server`; unsupported Servers fail closed.
+The full Server and the self-hosted `apps/server` support phone confirmation followed by one local Host code submission. On `apps/server`, at least one device must already have an active registration under the configured Web account. Pairing grants access only to the confirmed pair and never creates a separate `device_only` account on that Server. New Hosts accept incoming connections only. See the [pairing contract and mobile integration](device-pairing-v1.md).
 
 ### Remote official attachment uploads
 

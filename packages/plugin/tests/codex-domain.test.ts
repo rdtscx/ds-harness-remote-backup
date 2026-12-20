@@ -4171,6 +4171,70 @@ describe('codexBinaryCandidates', () => {
     }
   })
 
+  it.runIf(process.platform !== 'win32')('coalesces concurrent Store package probes into one PowerShell invocation', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-store-probe-flight-'))
+    cleanup.push(root)
+    const shellDir = join(root, 'System32', 'WindowsPowerShell', 'v1.0')
+    const packageRoot = join(root, 'Store Apps', 'OpenAI.Codex')
+    const bin = join(packageRoot, 'app', 'resources', 'codex.exe')
+    const runs = join(root, 'powershell-runs.log')
+    await mkdir(shellDir, { recursive: true })
+    await mkdir(join(packageRoot, 'app', 'resources'), { recursive: true })
+    await writeFile(bin, '')
+    await writeFile(
+      join(shellDir, 'powershell.exe'),
+      '#!/bin/sh\nprintf "x\\n" >> "$LOCALAPPDATA/powershell-runs.log"\nsleep 0.2\nprintf "%s\\n" "$LOCALAPPDATA/Store Apps/OpenAI.Codex"\n',
+      { mode: 0o700 },
+    )
+    vi.stubEnv('SystemRoot', root)
+    vi.stubEnv('LOCALAPPDATA', root)
+    try {
+      const [first, second] = await Promise.all([
+        codexBinaryCandidatesAsync('codex', 'win32', root),
+        codexBinaryCandidatesAsync('codex', 'win32', root),
+      ])
+      expect(first).toEqual([bin, 'codex'])
+      expect(second).toEqual([bin, 'codex'])
+      expect(await readFile(runs, 'utf8')).toBe('x\n')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it.runIf(process.platform !== 'win32')('caches the Store install root so repeated probes do not rerun PowerShell', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-store-probe-cache-'))
+    cleanup.push(root)
+    const shellDir = join(root, 'System32', 'WindowsPowerShell', 'v1.0')
+    const packageRoot = join(root, 'Store Apps', 'OpenAI.Codex')
+    const bin = join(packageRoot, 'app', 'resources', 'codex.exe')
+    const runs = join(root, 'powershell-runs.log')
+    await mkdir(shellDir, { recursive: true })
+    await mkdir(join(packageRoot, 'app', 'resources'), { recursive: true })
+    await writeFile(bin, '')
+    await writeFile(
+      join(shellDir, 'powershell.exe'),
+      '#!/bin/sh\nprintf "x\\n" >> "$LOCALAPPDATA/powershell-runs.log"\nprintf "%s\\n" "$LOCALAPPDATA/Store Apps/OpenAI.Codex"\n',
+      { mode: 0o700 },
+    )
+    vi.stubEnv('SystemRoot', root)
+    vi.stubEnv('LOCALAPPDATA', root)
+    try {
+      const probe = join(shellDir, 'powershell.exe')
+      const original = await readFile(probe)
+      await writeFile(probe, '#!/bin/sh\nexit 1\n')
+      expect(await codexBinaryCandidatesAsync('codex', 'win32', root)).toEqual(['codex'])
+      await writeFile(probe, original)
+      expect(await codexBinaryCandidatesAsync('codex', 'win32', root)).toEqual([bin, 'codex'])
+      expect(await codexBinaryCandidatesAsync('codex', 'win32', root)).toEqual([bin, 'codex'])
+      expect(await readFile(runs, 'utf8')).toBe('x\n')
+      await rm(bin)
+      expect(await codexBinaryCandidatesAsync('codex', 'win32', root)).toEqual(['codex'])
+      expect(await readFile(runs, 'utf8')).toBe('x\n')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('caches CODEX_BINARY_UNAVAILABLE across instances, skips non-binary failures, and handles async spawn close races', async () => {
     await runScenarios([
       {
@@ -4207,6 +4271,17 @@ describe('codexBinaryCandidates', () => {
 
           const healthy = new FakeAppServer(root)
           const create2 = vi.fn(() => healthy)
+          const recoveryCache = new BackendProbeCache(cacheFile, 60_000, () => nowMs)
+          let finishClear!: () => void
+          let startedClear!: () => void
+          const gate = new Promise<void>(resolve => { finishClear = resolve })
+          const clearing = new Promise<void>(resolve => { startedClear = resolve })
+          const clear = recoveryCache.clear.bind(recoveryCache)
+          vi.spyOn(recoveryCache, 'clear').mockImplementationOnce(async backend => {
+            startedClear()
+            await gate
+            await clear(backend)
+          })
           const domain2 = new CodexRemoteDomain(
             { enabled: true, binary: '/missing/codex' },
             logger(),
@@ -4218,7 +4293,7 @@ describe('codexBinaryCandidates', () => {
             undefined,
             undefined,
             undefined,
-            new BackendProbeCache(cacheFile, 60_000, () => nowMs),
+            recoveryCache,
           )
           await domain2.start()
           expect(create2).not.toHaveBeenCalled()
@@ -4226,6 +4301,12 @@ describe('codexBinaryCandidates', () => {
 
           // Explicit bypass recovers and clears the cached negative entry.
           domain2.tryRecoverOnDemand({ bypassNegativeCache: true })
+          await clearing
+          try {
+            expect(domain2.isAvailable()).toBe(false)
+          } finally {
+            finishClear()
+          }
           await vi.waitFor(() => expect(domain2.isAvailable()).toBe(true))
           expect(create2).toHaveBeenCalledTimes(1)
           await domain2.close()

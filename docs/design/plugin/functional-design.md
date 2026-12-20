@@ -48,9 +48,11 @@ Harness 仅使用官方 Typert invoke、stream、`$events` / `$events/result`；
 Plugin 仅负责认证、方法过滤、RPC 关联、流生命周期和传输，不读取 Harness 内部 SessionStore 或重建业务模型。
 
 - Unary、respond、stream open/close 进入对应固定 allowlist；问答限 `userQuestions/answer|attachWait`（断线释放 claim）；`session/list` 超 2,048 行时 Host 只留最新根会话并提升 `projections.values.title`，Client 先过滤再截断。
+- 第三方插件默认不授权。Host 本机的「第三方插件授权」按包列出可核实的直接一元方法。Typert 生成的端点 ID、Host 包的方法声明和 Gateway 实际服务提供者的 Loader 包名必须一致。开关保存包名和当时列出的精确端点（`remoteRpcPluginGrants`），每次调用前复核归属。新增方法需再次授权，归属失效时暂停调用，已卸载插件仍可撤销授权。
+- 「高级设置」保留手动 `remoteRpcAllowlist`，适用于无法识别归属的旧插件。手动条目只匹配端点名。操作插件开关时一并接管或撤销匹配的手动条目。两种授权合计最多 64 个精确 `<namespace>/<method>`，仅适用于 unary `call`。内置命名空间、`$events*`、流、transfer 与插件管理路由始终拒绝。远程客户端不能修改授权。本机保存成功后对现有连接立即生效，非法修改被拒绝。读取非法存量配置时停用对应列表，保留其他设置供本机修正。
 - 图片 Prompt 和大 History / attachment 走已协商的有界 transfer，保持原生业务 envelope。
 - 官方命令仅使用 Host 注册的目录与 handler；不允许反射任意 service。
-- 官方 settings 写入限实时注册的命名空间，`settings/update|replace|mutate` 禁远程改 `ds-harness-remote`/`dsh-remote`；启动仅自动禁用自有 `@dsh-remote/plugin`，严禁误禁他人 `dsh-remote`；credential 只写入有界引用，不返回秘密值。
+- 官方 settings 写入限实时注册的命名空间，`settings/update|replace|mutate` 禁远程改 Remote 实际配置项及 `ds-harness-remote`、`dsh-remote`、`ds-remote`；启动仅自动禁用自有 `@dsh-remote/plugin`，严禁误禁他人 `dsh-remote`；credential 只写入有界引用，不返回秘密值。
 - `packages/plugin/src/plugin-route-bridge.ts`（与 `HarnessRemoteBridge` `dsBot/call` 共享白名单与脱敏边界）仅放行 `api/session/uploadFileBinary`、受限 `plugin/git-worktree/worktree` 与 `packages/plugin/tests/fixtures/ds-bot-v0.4.6-endpoints.json` 178 端点及旧版兼容（`btw`/`btw-cancel`/`room-continue`/`bot-new-part`/`bot-open-part`/`provider-models-save`）。保持固定 30s 预算与不重放 mutation（`localDsBotCall` 仅在终端不可用错误码时进入 30s 冷却回落 HTTP），拒绝 `dsh-update-install`、`phone-*` 与电脑控制专有端点；请求校验 `approval-answer.choice` 仅限 `'allow'|'reject'`、拒绝 `image.parent` 并剥离 `set-prefs` 桌面外观键，响应剥离 `folders.data` 与 `state` 敏感/桌面私有字段。
 - 禁止通用文件系统写入、native open/picker、动态 Cordis runtime/source、任意目标路径附件访问与远程桌面 RPC。仅以下七类受限写入例外：
   1. `workspace.upload(.lan).v1` 写会话验证根（排他 tmp + `fsync` + 原子不覆盖；直连 1 GiB / 中继普通用户 20 MiB、有效会员 100 MiB，动态复检 `channel.mode`；LAN 限 `>=1 MiB`，发 `open` 后禁换通道重放，Host 仅在本机非回环 RFC1918 IPv4 临时监听，Client 锁死 RTC 选中 IPv4 禁 DNS/公网/loopback，凭 10s 一次性票据绑定 connection/device key/session/upload 并随父连接回收）。
@@ -126,7 +128,9 @@ Host 控制路由限 loopback `/ds-harness-remote`（Web SSE 用相对路径保�
 
 ## DSH Go 蜂巢（实验性）
 
-在电脑的 Remote 插件设置页找到「更多 Coding Agent」上方的「DSH Go 蜂巢」，打开开关。默认关闭，保存后立即生效。用 DSH Go 的 Remote 入口配对，在手机上选中这台电脑和已有工作区，再进入蜂巢选择成员。若已打开蜂巢，退出后重新进入。无需安装 DSH Go Desktop。
+在电脑的 Remote 插件设置页打开「蜂窝模式」适配，供 DSH Go 蜂窝 Agent 使用。默认关闭，保存后立即生效。用 DSH Go 的 Remote 入口配对，在手机上选中这台电脑和已有工作区，再进入蜂巢选择成员。若已打开蜂巢，退出后重新进入。
+
+点击设置项标题可展开当前连接中的本机群列表，点刷新可重新读取。每行显示成员名称、所在主机和已确认的权限模式，不返回工作目录。本机显示设置页主机名。外部成员显示蜂窝通告的名称，名称不可用时显示蜂窝主机标识。通告名仅供展示，不作为身份或授权依据。本机成员可从当前会话支持的模式中选择，其他设备的成员仅供查看。完全访问和全部放行需先确认风险。确认后可移除单个成员或删除整群，保留后端原始会话。列表、权限切换与删除仅通过 Host 本地控制路由提供。成员发生变化后，旧列表的操作会被拒绝，请刷新后重新确认。
 
 关闭开关会断开当前蜂巢订阅并清除插件内存中的群和任务，其他 Remote 连接保留。已提交到后端的任务可能继续运行，如需停止请先在群里停止并确认。开关保存在当前配置的 `hive.enabled` 下。没有保存值时，启动环境的 `DSH_REMOTE_HIVE=1` 可提供初始值。
 
@@ -141,7 +145,7 @@ Host 控制路由限 loopback `/ds-harness-remote`（Web SSE 用相对路径保�
 - 每群最多 16 名成员，开场成员也可选 16 名。每条连接最多 8 个单聊和 16 个群，所有群合计最多 16 个本机会话。群、任务和订阅仅保存在当前连接的内存里，连接断开后销毁。后端自行管理原生会话。DSH Go 重启后可重新打开 Codex 线程和支持历史读取及加载的 ACP 会话，查看近期文字并继续对话。默认读取最近一页，最多请求 100 条消息，不回填附件、工具输出、审批或旧群记录。
 - 停止群会暂停任务，保留群和席位。需要释放名额时，在群成员面板移除成员或确认删除群。删除会撤销本地自动放行、尝试中止任务并关闭群订阅，保留后端原生历史。取消未确认时，先检查后端执行状态。重新绑定空闲席位会先打开新会话，失败时保留原绑定，因此后端必须有可用流名额。
 - 跨设备建群时，在 DSH Go 选中这台 Remote 电脑，进入蜂巢开启「和其他设备互通」，点「拉一个群」，先选电脑成员，再选手机本地 DSH 或其他已配对的 DSH Go Agent Host 成员。Go 2.1.0 切回本地引擎时不会主动连接普通 Remote 主机。外部成员保留默认权限模式。支持指定开场成员、点名、群发和手动派单。外部成员需要通过自己的 Host 报告任务完成，回复不会自动触发本机 Agent。
-- 手机负责转发，参与跨设备蜂巢的设备可读取蜂巢索引（含会话目录、待审批信息）和群记录。仅连接互信设备。插件以手机转发的设备声明识别成员，不能独立验证下游设备身份。离线时无法新派单，发送后断线不能保证对端收到或停止，请先核实再操作。
+- 手机负责转发。每条已认证连接的首个订阅节点可读取私聊。该节点指定 `hiveOnly: true` 后，本连接内不能再恢复私聊订阅。其他节点始终只能订阅协作频道，公开索引不包含私聊目录和待审批信息。群记录和群目录仍对参与者可见。仅连接互信设备，插件无法独立验证手机转发的下游设备身份，也无法阻止手机转发已收到的内容。离线时无法新派单，发送后断线不能保证对端收到或停止，请先核实再操作。
 - 群主可以在本机成员空闲时切换原生权限模式，也可以在执行中开启或撤回 DSH 和 ACP 自动放行。建群时先核对全部成员，再发送开场消息。权限切换结果未确认时，该成员暂停接收任务，直到重新选择权限并得到确认。群内不能修改外部成员权限。
 - 暂不支持插件加入其他设备创建的群、Agent 自主互问和附件。
 - Codex 沿用本机配置。若 ACP 后端支持 MCP，可以在 Host 设置 `DSH_REMOTE_HIVE_MCP_SERVERS` 为 ACP 的 `mcpServers` JSON 数组。每项需要 `name`，其余字段由本地后端解释。该配置用于蜂巢 ACP 新会话和发送前的重新加载。仅配置可信服务，避免在环境变量里放凭据。普通 ACP 请求不会获得该数组。
