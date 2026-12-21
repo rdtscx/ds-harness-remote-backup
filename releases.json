@@ -2,6 +2,53 @@
   {
     "assets": [
       {
+        "name": "ds-harness-remote-0.6.12.tgz",
+        "size": 1367657,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/ds-harness-remote-0.6.12.tgz"
+      },
+      {
+        "name": "ds-harness-remote-tui-0.6.12.tgz",
+        "size": 3324,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/ds-harness-remote-tui-0.6.12.tgz"
+      },
+      {
+        "name": "ds-remote-0.6.12.tgz",
+        "size": 1358541,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/ds-remote-0.6.12.tgz"
+      },
+      {
+        "name": "dsh-remote-android-v0.6.12.apk",
+        "size": 88625465,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/dsh-remote-android-v0.6.12.apk"
+      },
+      {
+        "name": "dsh-remote-browser-v0.6.12.zip",
+        "size": 153471,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/dsh-remote-browser-v0.6.12.zip"
+      },
+      {
+        "name": "dsh-remote-harmony-v0.6.12-debug-unsigned.hap",
+        "size": 4818578,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/dsh-remote-harmony-v0.6.12-debug-unsigned.hap"
+      },
+      {
+        "name": "dsh-remote-harmony-v0.6.12-unsigned.hap",
+        "size": 2318295,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/dsh-remote-harmony-v0.6.12-unsigned.hap"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 378,
+        "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.12/SHA256SUMS.txt"
+      }
+    ],
+    "date": "2026-12-21T20:56:22Z",
+    "name": "v0.6.12",
+    "tag": "v0.6.12"
+  },
+  {
+    "assets": [
+      {
         "name": "ds-harness-remote-0.6.11.tgz",
         "size": 1283188,
         "url": "https://github.com/rdtscx/ds-harness-remote-backup/releases/download/v0.6.11/ds-harness-remote-0.6.11.tgz"
