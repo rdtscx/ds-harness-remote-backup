@@ -65708,6 +65708,19 @@ var workspaceDownloadDescriptorSchema = external_exports.object({
   chunkBytes: external_exports.literal(WORKSPACE_DOWNLOAD_LARGE_CHUNK_BYTES).optional(),
   office: workspaceOfficeMetadataSchema.strict().optional()
 }).strict();
+function compactPageBoundary(value, beforeSeq, events) {
+  if (value === void 0)
+    return {};
+  const seq = external_exports.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).parse(value);
+  if (beforeSeq !== void 0 && seq >= beforeSeq || events?.some((row) => row.event.seq >= 0 && row.event.seq < seq)) {
+    throw new Error("Invalid compact history boundary");
+  }
+  return { compactOldestSeq: seq };
+}
+var historyConfigureSchema = external_exports.union([
+  external_exports.object({ compact: external_exports.boolean() }).strict(),
+  external_exports.object({ compact: external_exports.literal(true), filterTools: external_exports.literal(true) }).strict()
+]);
 function selectCapabilities(offered, supported) {
   const offeredCapabilities = new Set(offered);
   return [...new Set(supported)].filter((capability) => offeredCapabilities.has(capability));
@@ -75902,6 +75915,7 @@ var RESERVED_REMOTE_RPC_NAMESPACES = /* @__PURE__ */ new Set([
   "agentbackends",
   "agentpresets",
   "agentteams",
+  "appcast",
   "approval",
   "approvals",
   "browser",
@@ -75916,6 +75930,7 @@ var RESERVED_REMOTE_RPC_NAMESPACES = /* @__PURE__ */ new Set([
   "cordis",
   "cottranslation",
   "credentials",
+  "cuaaccess",
   "deepseekaccount",
   "desktop",
   "desktopfiles",
@@ -76418,6 +76433,8 @@ var HostServerApi = class {
   credentials;
   credentialsPromise;
   credentialsEpoch = 0;
+  // A failed unlink must not put a rejected route back in the next dial.
+  bypassHostGatewayCache = false;
   harnessVersion;
   lifetime = new AbortController();
   bindIdentity(identity3) {
@@ -76950,13 +76967,19 @@ var HostServerApi = class {
   }
   async discoverHostGateway(identity3) {
     this.bindIdentity(identity3);
-    const cached2 = await this.store.cachedGateway(this.baseUrl, identity3.deviceId);
-    if (cached2) return cached2.origin === this.baseUrl ? void 0 : cached2.origin;
-    const route = await this.discoverGateway("/api/v1/routing/host");
-    if (route) {
-      await this.store.saveGateway(this.baseUrl, identity3.deviceId, route.lane, route.origin).catch(() => void 0);
+    if (!this.bypassHostGatewayCache) {
+      const cached2 = await this.store.cachedGateway(this.baseUrl, identity3.deviceId);
+      if (cached2) return { origin: cached2.origin, source: "cache" };
     }
-    return route?.origin === this.baseUrl ? void 0 : route?.origin;
+    const route = await this.discoverGateway("/api/v1/routing/host");
+    if (!route) return void 0;
+    try {
+      await this.store.saveGateway(this.baseUrl, identity3.deviceId, route.lane, route.origin);
+      this.bypassHostGatewayCache = false;
+    } catch {
+      this.bypassHostGatewayCache = true;
+    }
+    return { origin: route.origin, source: "discovery" };
   }
   async discoverGateway(path, signal) {
     let route;
@@ -76975,6 +76998,7 @@ var HostServerApi = class {
     return gateway;
   }
   forgetHostGateway() {
+    this.bypassHostGatewayCache = true;
     return this.store.forgetGateway();
   }
   async turnCredentials(connectionId, gatewayBaseUrl = this.baseUrl) {
@@ -79884,7 +79908,7 @@ var AdaptiveTransport = class extends BaseTransport {
   }
   controlLost(error62, diagnostic) {
     if (diagnostic.closeCode === 1013 && diagnostic.closeReason === "rediscover gateway") {
-      this.failConnection(error62, { ...diagnostic, rediscoverGateway: true });
+      this.failConnection(Object.assign(error62, { rediscoverGateway: true }), { ...diagnostic, rediscoverGateway: true });
       return;
     }
     const dataPlaneAlive = this.dataMode === "webrtc" ? this.rtc?.getStats().connected === true : this.dataReady && this.dataSocket?.readyState === WebSocket.OPEN || this.isUpgradedLegActive?.() === true;
@@ -81700,11 +81724,11 @@ function toolLabel(item) {
   return typeof item.type === "string" ? item.type : void 0;
 }
 function commandExecutionText(item) {
-  const command = toolLabel(item);
+  const command2 = toolLabel(item);
   const output2 = typeof item.aggregatedOutput === "string" ? item.aggregatedOutput : void 0;
-  if (command === void 0)
+  if (command2 === void 0)
     return output2 === void 0 ? void 0 : boundedText(output2);
-  return boundedText(output2 === void 0 || output2 === "" ? command : `${command}
+  return boundedText(output2 === void 0 || output2 === "" ? command2 : `${command2}
 
 ${output2}`);
 }
@@ -82131,6 +82155,7 @@ var AgentAcpClient = class {
       ...contextUsage ? { contextUsage } : {},
       ...running !== void 0 ? { running } : {},
       ...hasMore !== void 0 ? { hasMore } : {},
+      ...compactPageBoundary(result.compactOldestSeq, options?.beforeSeq),
       ...oldestSeq !== void 0 ? { oldestSeq } : {}
     };
   }
@@ -85826,46 +85851,46 @@ var AcpLiveProjection = class {
     if (kind === "tool_call" || kind === "tool_call_update") {
       const toolName = string4(update.title) ?? string4(update.toolName) ?? string4(update.name) ?? "tool";
       const status2 = string4(update.status);
-      const callId = string4(update.toolCallId) ?? string4(update.callId) ?? toolName;
+      const callId2 = string4(update.toolCallId) ?? string4(update.callId) ?? toolName;
       const terminal = status2 === "completed" || status2 === "failed";
       const termDelta = record5(record5(update._meta).terminal_output).data;
       if (this.context.backend === "pi") {
-        const call3 = follow.piToolCalls.get(callId) ?? { name: toolName };
+        const call3 = follow.piToolCalls.get(callId2) ?? { name: toolName };
         if (typeof update.title === "string") call3.name = update.title;
         if (update.rawInput != null) call3.input = update.rawInput;
         const titleArguments2 = commandTitleArguments(update);
         if (titleArguments2 !== "") call3.titleArguments = titleArguments2;
-        follow.piToolCalls.set(callId, call3);
+        follow.piToolCalls.set(callId2, call3);
         const output2 = piToolResult(update);
         if (typeof termDelta === "string") {
-          const buffered = follow.piToolOutputs.get(callId) ?? { text: "", overflow: false };
+          const buffered = follow.piToolOutputs.get(callId2) ?? { text: "", overflow: false };
           if (!buffered.overflow) {
             if (buffered.text.length + termDelta.length > 1048576) {
               buffered.text = "";
               buffered.overflow = true;
             } else buffered.text += termDelta;
           }
-          follow.piToolOutputs.set(callId, buffered);
+          follow.piToolOutputs.set(callId2, buffered);
         }
         if (!terminal && status2 !== "in_progress") return;
-        if (!follow.activeToolCalls.has(callId)) {
+        if (!follow.activeToolCalls.has(callId2)) {
           this.ensurePiStep(follow, false);
           this.finishPiAssistant(follow);
           follow.piAfterTools = true;
           this.pushEvent(follow, "tool/call", {
             turn: follow.turn,
             step: follow.piStep ?? 1,
-            callId,
-            toolCallId: callId,
+            callId: callId2,
+            toolCallId: callId2,
             name: call3.name,
             toolName: call3.name,
             arguments: toolCallArguments(call3, update),
             status: terminal ? status2 === "failed" ? "failed" : "finished" : "running"
           });
-          follow.activeToolCalls.add(callId);
+          follow.activeToolCalls.add(callId2);
         }
         if (terminal) {
-          const buffered = follow.piToolOutputs.get(callId);
+          const buffered = follow.piToolOutputs.get(callId2);
           const content = buffered ? [{
             type: "text",
             text: buffered.overflow ? "[Pi tool output exceeds the live preview limit; reload history to read the bounded persisted result.]" : buffered.text
@@ -85874,43 +85899,43 @@ var AcpLiveProjection = class {
             turn: follow.turn,
             step: follow.piStep ?? 1,
             message: {
-              id: `${callId}:result`,
+              id: `${callId2}:result`,
               role: "user",
               content: [{
                 type: "tool-result",
-                toolCallId: callId,
+                toolCallId: callId2,
                 content,
                 ...output2.isError ? { isError: true } : {}
               }],
-              source: { kind: "tool", callId }
+              source: { kind: "tool", callId: callId2 }
             }
           });
-          follow.piToolOutputs.delete(callId);
-          follow.piToolCalls.delete(callId);
-          follow.activeToolCalls.delete(callId);
+          follow.piToolOutputs.delete(callId2);
+          follow.piToolCalls.delete(callId2);
+          follow.activeToolCalls.delete(callId2);
         }
         if (session2 !== void 0) session2.updatedAt = Date.now();
         return;
       }
       if (typeof termDelta === "string") {
-        const buffered = follow.piToolOutputs.get(callId) ?? { text: "", overflow: false };
+        const buffered = follow.piToolOutputs.get(callId2) ?? { text: "", overflow: false };
         if (!buffered.overflow) {
           if (buffered.text.length + termDelta.length > 1048576) {
             buffered.text = "";
             buffered.overflow = true;
           } else buffered.text += termDelta;
         }
-        follow.piToolOutputs.set(callId, buffered);
+        follow.piToolOutputs.set(callId2, buffered);
       }
-      const existingCall = follow.piToolCalls.get(callId);
+      const existingCall = follow.piToolCalls.get(callId2);
       const call2 = existingCall ?? { name: toolName };
       if (typeof update.title === "string") call2.name = update.title;
       if (update.parameters !== void 0) call2.input = update.parameters;
       else if (update.rawInput != null) call2.input = update.rawInput;
       const titleArguments = commandTitleArguments(update);
       if (titleArguments !== "") call2.titleArguments = titleArguments;
-      follow.piToolCalls.set(callId, call2);
-      if (!follow.activeToolCalls.has(callId)) {
+      follow.piToolCalls.set(callId2, call2);
+      if (!follow.activeToolCalls.has(callId2)) {
         if (!terminal && kind === "tool_call_update" && status2 !== "in_progress" && status2 !== "pending") {
           if (session2 !== void 0) session2.updatedAt = Date.now();
           return;
@@ -85924,21 +85949,21 @@ var AcpLiveProjection = class {
         this.pushEvent(follow, "tool/call", {
           turn: follow.turn,
           step: 1,
-          callId,
+          callId: callId2,
           name: call2.name,
           arguments: toolCallArguments(call2, update),
-          toolCallId: callId,
+          toolCallId: callId2,
           toolName: call2.name,
           status: status2 === "completed" ? "finished" : status2 === "failed" ? "failed" : "running"
         });
-        if (!terminal) follow.activeToolCalls.add(callId);
+        if (!terminal) follow.activeToolCalls.add(callId2);
       } else if (!terminal) {
         if (session2 !== void 0) session2.updatedAt = Date.now();
         return;
       }
       if (terminal) {
         const output2 = piToolResult(update);
-        const buffered = follow.piToolOutputs.get(callId);
+        const buffered = follow.piToolOutputs.get(callId2);
         const content = output2.content.length > 0 ? output2.content : buffered !== void 0 ? [{
           type: "text",
           text: buffered.overflow ? "[Tool output exceeds the live preview limit; reload history to read the bounded persisted result.]" : buffered.text
@@ -85947,20 +85972,20 @@ var AcpLiveProjection = class {
           turn: follow.turn,
           step: 1,
           message: {
-            id: `${callId}:result`,
+            id: `${callId2}:result`,
             role: "user",
             content: [{
               type: "tool-result",
-              toolCallId: callId,
+              toolCallId: callId2,
               content,
               ...output2.isError ? { isError: true } : {}
             }],
-            source: { kind: "tool", callId }
+            source: { kind: "tool", callId: callId2 }
           }
         });
-        follow.piToolOutputs.delete(callId);
-        follow.piToolCalls.delete(callId);
-        follow.activeToolCalls.delete(callId);
+        follow.piToolOutputs.delete(callId2);
+        follow.piToolCalls.delete(callId2);
+        follow.activeToolCalls.delete(callId2);
       }
       if (session2 !== void 0) session2.updatedAt = Date.now();
       return;
@@ -88125,8 +88150,12 @@ async function connectPreferredTransport(create, signal) {
       });
       candidates.set(attempt, transport);
       let ready = false;
-      unsubscribes.push(transport.onClose(() => {
-        if (ready) race.failed(attempt);
+      unsubscribes.push(transport.onClose((error62) => {
+        if (finished || lifetime2.signal.aborted) return;
+        if (error62 && "rediscoverGateway" in error62 && error62.rediscoverGateway === true) {
+          fatal = error62;
+          lifetime2.abort();
+        } else if (ready) race.failed(attempt);
       }));
       void transport.connect().then(() => {
         if (finished || lifetime2.signal.aborted) return;
@@ -88142,7 +88171,7 @@ async function connectPreferredTransport(create, signal) {
       }).catch((error62) => {
         if (finished || lifetime2.signal.aborted) return;
         const candidateFailed = ["RTC_NEGOTIATION_FAILED", "TRANSPORT_SETUP_FAILED"].includes(error62?.code) || error62?.code === "TRANSPORT_CLOSED" && error62?.retryable === true;
-        if (!candidateFailed) {
+        if (error62?.rediscoverGateway === true || !candidateFailed) {
           fatal = error62;
           lifetime2.abort();
           return;
@@ -88161,6 +88190,7 @@ async function connectPreferredTransport(create, signal) {
   try {
     try {
       chosen = (await race.result).value;
+      if (fatal) throw fatal;
       signal?.throwIfAborted();
       if (!chosen.getStats().connected) throw new Error("Selected RTC closed");
       succeeded = true;
@@ -91812,14 +91842,14 @@ var CodexLiveProjection = class {
     if (frame.method === "item/commandExecution/requestApproval" || frame.method === "item/fileChange/requestApproval") {
       const requestHandle = string4(params.requestHandle);
       if (requestHandle === void 0) return;
-      const command = commandText(params.command);
+      const command2 = commandText(params.command);
       this.context.pendingApprovals.set(requestHandle, { requestHandle, sessionId: follow.sessionId });
       this.context.emitApproval({
         eventId: requestHandle,
         agentId: follow.sessionId,
         request: {
           toolName: frame.method.includes("fileChange") ? "CodeX file change" : "CodeX command",
-          ...command === void 0 ? {} : { reason: command }
+          ...command2 === void 0 ? {} : { reason: command2 }
         }
       });
     }
@@ -95186,9 +95216,9 @@ var ObservedState = class {
     }
     if (event2.type === "approval/asked" && id7) this.approvals.add(id7);
     if (event2.type === "approval/decided" && id7) this.approvals.delete(id7);
-    const callId = record9(record9(data2.message).source).callId ?? data2.callId ?? data2.id;
-    if (event2.type === "tool/call" && (data2.name ?? data2.toolName) === "ask_user_question" && typeof callId === "string") this.questions.add(callId);
-    if (event2.type === "tool/result" && typeof callId === "string") this.questions.delete(callId);
+    const callId2 = record9(record9(data2.message).source).callId ?? data2.callId ?? data2.id;
+    if (event2.type === "tool/call" && (data2.name ?? data2.toolName) === "ask_user_question" && typeof callId2 === "string") this.questions.add(callId2);
+    if (event2.type === "tool/result" && typeof callId2 === "string") this.questions.delete(callId2);
   }
   projection(key, value) {
     if (key === "inbox") this.queued = Array.isArray(record9(value)["next-turn"]) && record9(value)["next-turn"].length > 0;
@@ -107019,10 +107049,10 @@ async function selectWindowsExecutableAsync(lines, checkExecutable = defaultIsFi
   matches.sort((left, right) => windowsExecutableRank(left) - windowsExecutableRank(right));
   return matches[0];
 }
-async function lookupWindowsPathExecutableAsync(command, checkExecutable = defaultIsFileAsync, signal) {
+async function lookupWindowsPathExecutableAsync(command2, checkExecutable = defaultIsFileAsync, signal) {
   signal?.throwIfAborted();
   try {
-    const { stdout } = await execFileAsync("where", [command], {
+    const { stdout } = await execFileAsync("where", [command2], {
       encoding: "utf8",
       timeout: 5e3,
       windowsHide: true,
@@ -107103,17 +107133,17 @@ async function resolveNpmCmdShimAsync(cmdPath, hooks = {}) {
     ...isElectron ? { envPatch: { ELECTRON_RUN_AS_NODE: "1" } } : {}
   };
 }
-async function resolveSpawnTargetAsync(command, args, options, hooks = {}) {
+async function resolveSpawnTargetAsync(command2, args, options, hooks = {}) {
   hooks.signal?.throwIfAborted();
-  assertSafeCommandArgument(command);
+  assertSafeCommandArgument(command2);
   for (const arg of args) assertSafeCommandArgument(arg);
   const platform3 = hooks.platform ?? process.platform;
   const baseOptions = { ...options, windowsHide: true };
   if (platform3 !== "win32") {
-    return { file: command, args: [...args], options: baseOptions };
+    return { file: command2, args: [...args], options: baseOptions };
   }
   const isFile = hooks.isFile ?? defaultIsFileAsync;
-  const resolvedCommand = await resolveWindowsCommandAsync(command, isFile, hooks.lookupPath, hooks.signal);
+  const resolvedCommand = await resolveWindowsCommandAsync(command2, isFile, hooks.lookupPath, hooks.signal);
   hooks.signal?.throwIfAborted();
   if (!isWindowsBatchFile(resolvedCommand)) {
     return { file: resolvedCommand, args: [...args], options: baseOptions };
@@ -107130,18 +107160,18 @@ async function resolveSpawnTargetAsync(command, args, options, hooks = {}) {
   }
   return buildBatchFallbackTarget(resolvedCommand, args, options, baseOptions, hooks);
 }
-async function spawnCommandAsync(command, args, options = {}, hooks = {}) {
+async function spawnCommandAsync(command2, args, options = {}, hooks = {}) {
   const signal = hooks.signal ?? options.signal;
   signal?.throwIfAborted();
   const resolvedHooks = signal ? { ...hooks, signal } : hooks;
-  const target3 = await resolveSpawnTargetAsync(command, args, options, resolvedHooks);
+  const target3 = await resolveSpawnTargetAsync(command2, args, options, resolvedHooks);
   signal?.throwIfAborted();
   return spawn2(target3.file, target3.args, target3.options);
 }
-async function execFileCommand(command, args, options = {}) {
+async function execFileCommand(command2, args, options = {}) {
   options.signal?.throwIfAborted();
   const target3 = await resolveSpawnTargetAsync(
-    command,
+    command2,
     args,
     options,
     options.signal ? { signal: options.signal } : {}
@@ -107176,25 +107206,25 @@ function parseNpmCmdShimTarget(cmdPath, content) {
   if (relativeTarget.includes("%")) return void 0;
   return win322.resolve(win322.dirname(cmdPath), relativeTarget);
 }
-async function resolveWindowsCommandAsync(command, isFile, lookupPath, signal) {
+async function resolveWindowsCommandAsync(command2, isFile, lookupPath, signal) {
   signal?.throwIfAborted();
-  if (isWindowsExecutablePath(command)) return command;
-  const hasPathSeparator2 = command.includes("\\") || command.includes("/");
+  if (isWindowsExecutablePath(command2)) return command2;
+  const hasPathSeparator2 = command2.includes("\\") || command2.includes("/");
   if (!hasPathSeparator2) {
-    const resolved = lookupPath ? await lookupPath(command, signal) : await lookupWindowsPathExecutableAsync(command, (candidate) => isFile(candidate), signal);
+    const resolved = lookupPath ? await lookupPath(command2, signal) : await lookupWindowsPathExecutableAsync(command2, (candidate) => isFile(candidate), signal);
     signal?.throwIfAborted();
-    return resolved ?? command;
+    return resolved ?? command2;
   }
   for (const ext of WINDOWS_EXECUTABLE_EXTENSIONS) {
     signal?.throwIfAborted();
-    const candidate = `${command}${ext}`;
+    const candidate = `${command2}${ext}`;
     if (await isFile(candidate)) {
       signal?.throwIfAborted();
       return candidate;
     }
   }
   signal?.throwIfAborted();
-  return command;
+  return command2;
 }
 function hasUnexpectedSetStatement(content) {
   for (const rawLine of content.split(/\r?\n/)) {
@@ -107515,10 +107545,10 @@ var DEFAULT_BACKEND_COMMANDS = {
   kimi: "kimi",
   copilot: "copilot"
 };
-async function lookupSystemPathAsync(command, platform3 = process.platform, checkExecutable = (candidate) => defaultCheckExecutableAsync(candidate, platform3)) {
+async function lookupSystemPathAsync(command2, platform3 = process.platform, checkExecutable = (candidate) => defaultCheckExecutableAsync(candidate, platform3)) {
   try {
     const probe = platform3 === "win32" ? "where" : "which";
-    const { stdout } = await execFileAsync2(probe, [command], {
+    const { stdout } = await execFileAsync2(probe, [command2], {
       encoding: "utf8",
       timeout: 5e3,
       windowsHide: true
@@ -107552,10 +107582,10 @@ async function findExistingBinaryAsync(id7, options = {}) {
   }
   return void 0;
 }
-async function isCommandResolvableAsync(command, options = {}) {
+async function isCommandResolvableAsync(command2, options = {}) {
   const platform3 = options.platform ?? process.platform;
   const check2 = options.checkExecutable ?? ((path) => defaultCheckExecutableAsync(path, platform3));
-  const trimmed = command.trim();
+  const trimmed = command2.trim();
   if (trimmed.length === 0) return false;
   if (!trimmed.includes("/") && !trimmed.includes("\\")) {
     return await lookupSystemPathAsync(trimmed, platform3, check2) !== void 0;
@@ -107571,8 +107601,8 @@ async function isCommandResolvableAsync(command, options = {}) {
   return false;
 }
 async function isAnyCommandResolvableAsync(commands, options = {}) {
-  for (const command of commands) {
-    if (await isCommandResolvableAsync(command, options)) return true;
+  for (const command2 of commands) {
+    if (await isCommandResolvableAsync(command2, options)) return true;
   }
   return false;
 }
@@ -108109,8 +108139,8 @@ function harnessApprovalItemId(eventId) {
 function harnessQuestionItemId(eventId) {
   return truncateId(`harness:question:${eventId}`, 256);
 }
-function harnessProjectedQuestionItemId(sessionId, callId) {
-  return truncateId(`harness:question:${sessionId}:${callId}`, 256);
+function harnessProjectedQuestionItemId(sessionId, callId2) {
+  return truncateId(`harness:question:${sessionId}:${callId2}`, 256);
 }
 function botApprovalItemId(approvalId) {
   return truncateId(`ds-bot:approval:${approvalId}`, 256);
@@ -109500,9 +109530,9 @@ var HarnessObserver = class {
   handleHarnessQuestionWaterfall(eventId, sessionId, request2) {
     const summary3 = extractHarnessQuestionSummary(request2);
     const wait = isRecord15(request2.wait) ? request2.wait : void 0;
-    const callId = typeof wait?.callId === "string" && wait.callId.length > 0 ? wait.callId : void 0;
-    const itemId = callId === void 0 ? harnessQuestionItemId(eventId) : harnessProjectedQuestionItemId(sessionId, callId);
-    if (callId !== void 0) {
+    const callId2 = typeof wait?.callId === "string" && wait.callId.length > 0 ? wait.callId : void 0;
+    const itemId = callId2 === void 0 ? harnessQuestionItemId(eventId) : harnessProjectedQuestionItemId(sessionId, callId2);
+    if (callId2 !== void 0) {
       setBoundedLru(this.harnessQuestionEventToItemId, eventId, itemId, MAX_SESSION_METADATA_ENTRIES);
     }
     this.host.onInteractionPending({
@@ -111838,6 +111868,136 @@ function imageFrameParts(event2, data2, limit) {
   return encodeImageFrameParts(event2, data2, limit)?.map((part) => part.data);
 }
 
+// packages/plugin/src/filter-history-tools.ts
+var TOOL_EVENT_TYPES = /* @__PURE__ */ new Set([
+  "tool/call",
+  "tool/result",
+  "tool/ptc-dispatch",
+  "tool/ptc-dispatch-start",
+  "tool/code-dispatch",
+  "tool/code-dispatch-start"
+]);
+var isRow = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var eventOf = (row) => isRow(row) ? isRow(row.event) ? row.event : row : void 0;
+var retainedTools = /* @__PURE__ */ new Set([
+  "present",
+  "present_files",
+  "write",
+  "write_file",
+  "write_to_file",
+  "edit",
+  "edit_file",
+  "patch",
+  "replace_file_content",
+  "multi_replace_file_content",
+  "str_replace_editor",
+  "group_relay",
+  "ask_user_question",
+  "remote_download_file",
+  "remote_upload_file",
+  "codex.filechange",
+  "codex.image",
+  "codex.subagent"
+]);
+function keepPayload(value) {
+  if (typeof value === "string") return value.includes('"replies"') || value.includes('\\"replies\\"');
+  if (Array.isArray(value)) return value.some(keepPayload);
+  if (!isRow(value)) return false;
+  if (value.failed === true || value.isError === true || value.success === false || value.ok === false || value.error || typeof value.exitCode === "number" && value.exitCode !== 0 || typeof value.status === "string" && !["completed", "success", "finished", "succeeded"].includes(value.status) || value.type === "image" || value.type === "file" || value.attachment || value.images || value.files || value.uiResultMeta || value.replies) return true;
+  return Object.values(value).some(keepPayload);
+}
+function callId(data2) {
+  const message = isRow(data2.message) ? data2.message : {};
+  const source = isRow(message.source) ? message.source : {};
+  const id7 = source.callId ?? data2.callId ?? message.toolCallId ?? data2.toolCallId ?? data2.id;
+  return typeof id7 === "string" && id7.length ? id7 : void 0;
+}
+function assistantBlocks(data2) {
+  const message = isRow(data2.message) ? data2.message : data2;
+  return Array.isArray(message.content) ? message.content : [];
+}
+function filterPage(rows, active2) {
+  const started = /* @__PURE__ */ new Set();
+  const calls = /* @__PURE__ */ new Set();
+  const finished = /* @__PURE__ */ new Set();
+  const keep = /* @__PURE__ */ new Set();
+  const closedTurns = /* @__PURE__ */ new Set();
+  const turns = /* @__PURE__ */ new Map();
+  let oldest = Infinity;
+  function observe(data2, result) {
+    const id7 = callId(data2);
+    if (!id7) return;
+    const name2 = String(data2.toolName ?? data2.name ?? "").toLowerCase();
+    if (retainedTools.has(name2) || name2.startsWith("ui_") || keepPayload(data2)) keep.add(id7);
+    if (data2.turn !== void 0) {
+      if (turns.has(id7) && turns.get(id7) !== data2.turn) keep.add(id7);
+      turns.set(id7, data2.turn);
+    }
+    if (result) {
+      if (!started.has(id7) || finished.has(id7)) keep.add(id7);
+      finished.add(id7);
+    } else {
+      if (finished.has(id7)) keep.add(id7);
+      started.add(id7);
+    }
+  }
+  for (const row of rows) {
+    const event2 = eventOf(row);
+    if (!event2 || typeof event2.seq !== "number" || !Number.isSafeInteger(event2.seq) || event2.seq < 0) return;
+    oldest = Math.min(oldest, event2.seq);
+    if (!isRow(event2.data)) continue;
+    const data2 = event2.data;
+    if (event2.type === "turn/end" && data2.turn !== void 0) closedTurns.add(data2.turn);
+    if (event2.type === "assistant/message") {
+      for (const block of assistantBlocks(data2)) {
+        if (isRow(block) && block.type === "tool-call") observe(block, false);
+      }
+    } else if (typeof event2.type === "string" && event2.type.startsWith("tool/")) {
+      if (TOOL_EVENT_TYPES.has(event2.type)) {
+        const id7 = callId(data2);
+        if (id7 && event2.type === "tool/call") {
+          if (calls.has(id7)) keep.add(id7);
+          calls.add(id7);
+        }
+        if (id7 && isRow(row) && keepPayload(row.view)) keep.add(id7);
+        if (id7 && isRow(data2.message) && Array.isArray(data2.message.content) && data2.message.content.some((block) => isRow(block) && block.type === "tool-result" && block.toolCallId !== id7)) keep.add(id7);
+        observe(data2, event2.type === "tool/result");
+      } else {
+        const id7 = callId(data2);
+        if (id7) keep.add(id7);
+      }
+    }
+  }
+  for (const id7 of finished) {
+    if (keep.has(id7) || active2 && !closedTurns.has(turns.get(id7))) finished.delete(id7);
+  }
+  if (!finished.size) return;
+  const filtered = rows.flatMap((row) => {
+    const event2 = eventOf(row);
+    if (!isRow(event2.data)) return [row];
+    const data2 = event2.data;
+    if (typeof event2.type === "string" && event2.type.startsWith("tool/") && finished.has(callId(data2) ?? "")) return [];
+    if (event2.type !== "assistant/message") return [row];
+    const blocks = assistantBlocks(data2);
+    const content = blocks.filter((block) => !isRow(block) || block.type !== "tool-call" || !finished.has(callId(block) ?? ""));
+    if (content.length === blocks.length) return [row];
+    const next = { ...event2, data: isRow(data2.message) ? { ...data2, message: { ...data2.message, content } } : { ...data2, content } };
+    return [isRow(row) && isRow(row.event) ? { ...row, event: next } : next];
+  });
+  return { rows: filtered, oldest };
+}
+function filterHistoryTools(value) {
+  if (!isRow(value)) return value;
+  if (value.ok === true && isRow(value.value)) return { ...value, value: filterHistoryTools(value.value) };
+  let page = value;
+  for (const key of ["records", "events"]) {
+    if (!Array.isArray(value[key])) continue;
+    const filtered = filterPage(value[key], Boolean(value.activeTurnId || value.running));
+    if (filtered) page = { ...page, [key]: filtered.rows, compactOldestSeq: filtered.oldest };
+  }
+  return page;
+}
+
 // packages/plugin/src/compact-bot-round.ts
 var HEADER = '{"replies"';
 var SAVE_TOKEN_SUFFIX_RE = /\n\n\[save-token #[\s\S]*$/u;
@@ -111987,14 +112147,6 @@ function compactBotRound(text) {
 var LIMIT = 512;
 var MARKER = "\n[Compact history: output omitted]";
 var ROUND_BUDGET = 128 * 1024;
-var TOOL_EVENT_TYPES = /* @__PURE__ */ new Set([
-  "tool/call",
-  "tool/result",
-  "tool/ptc-dispatch",
-  "tool/ptc-dispatch-start",
-  "tool/code-dispatch",
-  "tool/code-dispatch-start"
-]);
 var object3 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 function preservedRound(text, budget) {
   const round = compactBotRound(text);
@@ -112115,8 +112267,8 @@ function project(value, budget) {
   }
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, project(child, budget)]));
 }
-function compactHistory(value) {
-  return project(value, { remaining: ROUND_BUDGET });
+function compactHistory(value, filterTools = false) {
+  return project(filterTools ? filterHistoryTools(value) : value, { remaining: ROUND_BUDGET });
 }
 
 // packages/plugin/src/codex/history-preview.ts
@@ -112434,6 +112586,7 @@ var CodexPeerBridge = class {
     this.logger = logger2;
   }
   compactHistoryEnabled = false;
+  filterHistoryTools = false;
   streams = /* @__PURE__ */ new Map();
   openingStreams = /* @__PURE__ */ new Map();
   pendingOpens = /* @__PURE__ */ new Map();
@@ -112450,8 +112603,13 @@ var CodexPeerBridge = class {
   async callDomain(input4, logFailure) {
     this.requireOpen();
     try {
-      const result = await previewCall(this, input4, (value) => this.domain.call(this.context.connectionId, value));
-      return this.compactHistoryEnabled && safeMethod(input4) === "dsh/sessionHistory" ? compactHistory(result) : result;
+      const history2 = this.compactHistoryEnabled && safeMethod(input4) === "dsh/sessionHistory";
+      const filter = history2 && this.filterHistoryTools;
+      const result = await previewCall(this, input4, async (value) => {
+        const page = await this.domain.call(this.context.connectionId, value);
+        return filter ? filterHistoryTools(page) : page;
+      });
+      return history2 ? compactHistory(result) : result;
     } catch (error62) {
       if (logFailure) {
         this.logger?.warn("Codex call failed", {
@@ -116440,6 +116598,7 @@ async function handleProjectCreate(ctx, _connectionId, params, assertCurrent) {
     idempotencyKey: params.idempotencyKey
   }));
 }
+var CODEX_HISTORY_PAGE_BYTES = 512 * 1024;
 async function handleSessionHistory(ctx, connectionId, params, assertCurrent, diagnosticScope) {
   const threadId = params.threadId;
   const latestHistory = params.beforeSeq === void 0 && params.throughSeq === void 0;
@@ -116455,6 +116614,7 @@ async function handleSessionHistory(ctx, connectionId, params, assertCurrent, di
     page = paginateCodexNativeHistory(
       projectCodexNativeHistory(thread, `codex:${threadId}`),
       {
+        maxBytes: CODEX_HISTORY_PAGE_BYTES,
         beforeSeq: optionalInteger3(params.beforeSeq),
         throughSeq: optionalInteger3(params.throughSeq),
         maxMessages: optionalInteger3(params.maxMessages),
@@ -117134,6 +117294,11 @@ var CodexRemoteDomain = class {
   hasWorkspacePeer(connectionId) {
     return this.isAvailable() && this.peers.has(connectionId);
   }
+  async hiveWorkspaceRoots(connectionId) {
+    if (!this.hasWorkspacePeer(connectionId)) return [];
+    const { roots } = await this.workspaceAuthority.readWorkspaceAuthority();
+    return this.hasWorkspacePeer(connectionId) ? roots : [];
+  }
   /** Host-level workspace lookup (independent of a specific peer connection) for turn-diff capture. */
   async resolveThreadWorkspaceForHost(threadId) {
     if (this.closed) return void 0;
@@ -117793,8 +117958,8 @@ function findDisallowedBackendPromptCommand(backend, prompt) {
   const matchText = (text) => {
     const match = SLASH_COMMAND_PATTERN.exec(text.trimStart());
     if (!match) return void 0;
-    const command = match[1].toLowerCase();
-    return COPILOT_DISALLOWED_SLASH_COMMAND_SET.has(command) ? command : void 0;
+    const command2 = match[1].toLowerCase();
+    return COPILOT_DISALLOWED_SLASH_COMMAND_SET.has(command2) ? command2 : void 0;
   };
   if (typeof prompt === "string") return matchText(prompt);
   if (!Array.isArray(prompt)) return void 0;
@@ -123057,13 +123222,13 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
       } else if (stepType === "tool") {
         const toolInfo = step.tool_info ?? {};
         const toolName = typeof step.tool_name === "string" ? step.tool_name : toolInfo.name ?? "tool";
-        const callId = String(step.step_index ?? Date.now());
+        const callId2 = String(step.step_index ?? Date.now());
         if (step.state === "ACTIVE") {
           this.emitNotification("session/update", {
             sessionId,
             update: {
               sessionUpdate: "tool_call",
-              callId,
+              callId: callId2,
               name: toolName,
               parameters: toolInfo.parameters ?? {}
             }
@@ -123075,7 +123240,7 @@ var AntigravityAcpClient = class _AntigravityAcpClient {
             sessionId,
             update: {
               sessionUpdate: "tool_call_update",
-              callId,
+              callId: callId2,
               status: status2,
               ...reply.images.length ? { content: reply.images, output: reply.text } : { output: typeof toolInfo.output === "string" ? toolInfo.output : JSON.stringify(toolInfo.output ?? "") }
             }
@@ -124025,17 +124190,17 @@ function sliceAcpHistoryEvents(events, beforeSeq, maxMessages = DEFAULT_ACP_HIST
     const inner = innerEvent(pool[index]);
     const type = typeof inner?.type === "string" ? inner.type : "";
     if (type === "tool/result") {
-      const callId = extractToolCallId(inner?.data);
-      if (callId !== void 0 && remainingCalls.has(callId)) neededToolCalls.add(callId);
+      const callId2 = extractToolCallId(inner?.data);
+      if (callId2 !== void 0 && remainingCalls.has(callId2)) neededToolCalls.add(callId2);
       continue;
     }
     if (type === "tool/call") {
-      const callId = extractToolCallId(inner?.data);
-      if (callId !== void 0) {
-        neededToolCalls.delete(callId);
-        const remaining = (remainingCalls.get(callId) ?? 1) - 1;
-        if (remaining === 0) remainingCalls.delete(callId);
-        else remainingCalls.set(callId, remaining);
+      const callId2 = extractToolCallId(inner?.data);
+      if (callId2 !== void 0) {
+        neededToolCalls.delete(callId2);
+        const remaining = (remainingCalls.get(callId2) ?? 1) - 1;
+        if (remaining === 0) remainingCalls.delete(callId2);
+        else remainingCalls.set(callId2, remaining);
       }
       visibleCount += 1;
       continue;
@@ -124287,21 +124452,21 @@ async function hydrateTranscriptRecords(conversationId, sessionId, records, opti
           const toolName = typeof call2.name === "string" && call2.name.length > 0 ? call2.name : "tool";
           const count = seenNames.get(toolName) ?? 0;
           seenNames.set(toolName, count + 1);
-          const callId = count === 0 ? `${record15.step_index}:${toolName}` : `${record15.step_index}:${toolName}:${count}`;
+          const callId2 = count === 0 ? `${record15.step_index}:${toolName}` : `${record15.step_index}:${toolName}:${count}`;
           const isError = call2.status === "ERROR";
           push2("tool/call", {
             turn: currentTurn,
             step: 1,
-            callId,
+            callId: callId2,
             name: toolName,
             arguments: typeof call2.args === "object" && call2.args !== null ? JSON.stringify(call2.args) : "{}",
-            toolCallId: callId,
+            toolCallId: callId2,
             toolName,
             status: isError ? "failed" : "finished"
           }, time3, false);
           if (call2.status !== "CALLING" && call2.status !== "EXECUTING") {
             const reply = agyReply(call2.result);
-            const images = acpOutputImages(reply.images, `${sessionId}:${callId}`);
+            const images = acpOutputImages(reply.images, `${sessionId}:${callId2}`);
             let resultText = "";
             if (images.length) resultText = reply.text;
             else if (typeof call2.result === "string") {
@@ -124317,12 +124482,12 @@ async function hydrateTranscriptRecords(conversationId, sessionId, records, opti
               turn: currentTurn,
               step: 1,
               message: {
-                id: `${sessionId}:${record15.step_index}:tool-result:${callId}`,
+                id: `${sessionId}:${record15.step_index}:tool-result:${callId2}`,
                 role: "user",
-                source: { kind: "tool", callId },
+                source: { kind: "tool", callId: callId2 },
                 content: [{
                   type: "tool-result",
-                  toolCallId: callId,
+                  toolCallId: callId2,
                   content: [...resultText.length > 0 ? [{ type: "text", text: resultText }] : [], ...images],
                   ...isError ? { isError: true } : {}
                 }]
@@ -124756,6 +124921,7 @@ var AcpPeerBridge = class {
     this.logger = logger2;
   }
   compactHistoryEnabled = false;
+  filterHistoryTools = false;
   toolControllers = /* @__PURE__ */ new Map();
   streams = /* @__PURE__ */ new Map();
   pendingReleaseSessions = /* @__PURE__ */ new Set();
@@ -124791,7 +124957,7 @@ var AcpPeerBridge = class {
     try {
       const result = await this.domain.call(this.context.connectionId, input4, signal);
       signal?.throwIfAborted();
-      return this.compactHistoryEnabled && safeMethod2(input4) === "dsh/sessionHistory" ? compactHistory(result) : result;
+      return this.compactHistoryEnabled && safeMethod2(input4) === "dsh/sessionHistory" ? compactHistory(result, this.filterHistoryTools) : result;
     } catch (error62) {
       if (logFailure) {
         this.logger?.warn("Cursor call failed", {
@@ -129042,15 +129208,15 @@ var PluginControlRuntime = class {
       throw new ClientModeError("INVALID_MESSAGE", "ACP name, command, and arguments are required.");
     }
     const id7 = value.id.trim().toLowerCase();
-    const command = value.command.trim();
-    if (!command) throw new ClientModeError("INVALID_MESSAGE", "ACP command is required.");
+    const command2 = value.command.trim();
+    if (!command2) throw new ClientModeError("INVALID_MESSAGE", "ACP command is required.");
     if (!isValidAcpBackendId(id7)) {
       throw new ClientModeError("INVALID_MESSAGE", "ACP backend id must match ^[a-z0-9][a-z0-9_-]{0,31}$ and cannot use reserved names.");
     }
     const current = resolveConfig(this.settings.get());
     if (current.acp?.backends.some((item) => item.id === id7)) throw new ClientModeError("INVALID_MESSAGE", "ACP backend already exists.");
     const enabled = value.enabled === true;
-    const backends = [...current.acp?.backends ?? [], { id: id7, command, args: value.args, enabled }];
+    const backends = [...current.acp?.backends ?? [], { id: id7, command: command2, args: value.args, enabled }];
     const next = resolveConfig({ ...editableConfig(current), acp: { enabled: enabled || (current.acp?.enabled ?? true), backends } });
     await this.settings.replace(editableConfig(next));
     this.invalidateSettingsView();
@@ -129204,12 +129370,12 @@ var PluginControlRuntime = class {
     this.invalidateSettingsView();
   }
   modelShareBinding() {
-    const binding = this.modelShare?.();
-    if (binding === void 0) {
+    const binding2 = this.modelShare?.();
+    if (binding2 === void 0) {
       throw new ClientModeError("SETTINGS_UNAVAILABLE", "Model sharing is unavailable on this Host.");
     }
     if (!this.storageAvailable && this.startupFailure instanceof Error) throw this.startupFailure;
-    return binding;
+    return binding2;
   }
   /** Collect the device roster without letting an authorization failure break the page. */
   /**
@@ -129288,11 +129454,11 @@ var PluginControlRuntime = class {
     if (value.hostId !== void 0 && (typeof value.hostId !== "string" || value.hostId.length > 256)) {
       throw new ClientModeError("INVALID_MESSAGE", "Invalid Host device id.");
     }
-    const binding = this.modelShareBinding();
+    const binding2 = this.modelShareBinding();
     const client = this.client;
-    const policy = await binding.store.read();
+    const policy = await binding2.store.read();
     const entries = await Promise.all(Object.entries(policy.borrower.sources).filter(([, source]) => source.enabled).map(async ([hostId]) => [hostId, await client?.modelShareConnection(hostId, value.hostId === hostId) ?? { connected: false, transport: "Disconnected" }]));
-    if (this.client !== client || this.modelShareBinding().store !== binding.store) return {};
+    if (this.client !== client || this.modelShareBinding().store !== binding2.store) return {};
     return Object.fromEntries(entries);
   }
   async modelShareGet() {
@@ -129314,28 +129480,28 @@ var PluginControlRuntime = class {
    * switch off and on, which is what users did before.
    */
   async modelShareResync() {
-    const binding = this.modelShareBinding();
-    await binding.resync?.();
+    const binding2 = this.modelShareBinding();
+    await binding2.resync?.();
     return await this.modelShareGet();
   }
   async modelShareSet(payload) {
-    const binding = this.modelShareBinding();
+    const binding2 = this.modelShareBinding();
     const raw = record12(payload);
     if (raw.store === void 0 || raw.expected === void 0) {
       throw new ClientModeError("INVALID_MESSAGE", "The model sharing update requires the previous settings.");
     }
-    const next = await binding.store.replaceIfUnchanged(normalizeStore(raw.store), normalizeStore(raw.expected));
+    const next = await binding2.store.replaceIfUnchanged(normalizeStore(raw.store), normalizeStore(raw.expected));
     if (next === void 0) throw new ClientModeError("SETTINGS_CONFLICT", "Model sharing settings changed; reload them and try again.");
     try {
-      binding.applyPolicy?.(next.host);
+      binding2.applyPolicy?.(next.host);
     } catch {
     }
-    await binding.resync?.();
+    await binding2.resync?.();
     return {
       store: next,
       peers: await this.modelSharePeers(next),
-      localProviders: await this.modelShareCatalog(binding.llm),
-      borrowerDiagnostics: this.modelShareDiagnostics(binding.describe),
+      localProviders: await this.modelShareCatalog(binding2.llm),
+      borrowerDiagnostics: this.modelShareDiagnostics(binding2.describe),
       writable: this.settings !== void 0
     };
   }
@@ -129388,15 +129554,15 @@ var PluginControlRuntime = class {
     }
     return this.settingsView(backend);
   }
-  backendAvailability(backend, command, refresh = false) {
-    const key = `${backend}\0${command}`;
+  backendAvailability(backend, command2, refresh = false) {
+    const key = `${backend}\0${command2}`;
     if (!refresh) {
       const cached2 = this.availabilityCache.get(key);
       if (cached2 !== void 0 && cached2.expiresAt > Date.now()) return Promise.resolve(cached2.available);
       const inFlight = this.availabilityFlights.get(key);
       if (inFlight !== void 0) return inFlight;
     }
-    const probe = backendCommandAvailableAsync(backend, command).then((available) => {
+    const probe = backendCommandAvailableAsync(backend, command2).then((available) => {
       if (this.availabilityFlights.get(key) === probe) {
         this.availabilityCache.set(key, { available, expiresAt: Date.now() + BACKEND_AVAILABILITY_TTL_MS });
       }
@@ -129531,9 +129697,9 @@ var PluginControlRuntime = class {
     };
   }
 };
-async function backendCommandAvailableAsync(backend, command) {
-  if (!command || typeof command !== "string" || command.trim().length === 0) return false;
-  const trimmed = command.trim();
+async function backendCommandAvailableAsync(backend, command2) {
+  if (!command2 || typeof command2 !== "string" || command2.trim().length === 0) return false;
+  const trimmed = command2.trim();
   if (await defaultCheckExecutableAsync(trimmed)) return true;
   const candidates = backend === "codex" ? await codexBinaryCandidatesAsync(trimmed) : backend === "cursor" || backend === "antigravity" || backend === "opencode" || backend === "kimi" || backend === "copilot" ? cursorBinaryCandidates(trimmed) : [trimmed];
   for (const candidate of candidates) {
@@ -129542,8 +129708,8 @@ async function backendCommandAvailableAsync(backend, command) {
   }
   return false;
 }
-function hasPathSeparator(command) {
-  return command.includes("/") || command.includes("\\");
+function hasPathSeparator(command2) {
+  return command2.includes("/") || command2.includes("\\");
 }
 function isStorageUnavailableFailure(error62) {
   return error62 instanceof IdentityInvalidError && (error62.code === "STORAGE_CONFLICT" || error62.code === "IDENTITY_LOCKED");
@@ -132087,7 +132253,7 @@ function collectUploadCapabilities(deps, hostCapabilities) {
 }
 function collectGatewayCapabilities(deps, hostCapabilities) {
   const remoteAvailable = hostCapabilities.includes("harness.remote.v1") || hostCapabilities.includes("harness.remote.v3");
-  const extras = ["remote.history.compact.v1"];
+  const extras = ["remote.history.compact.v1", "remote.history.filter-tools.v1"];
   if (deps.enableLargeSecureMessages) extras.push(LARGE_SECURE_MESSAGES_CAPABILITY);
   if (deps.harnessRemote !== void 0 && remoteAvailable) extras.push("harness.remote.stream.transfer.v1", "harness.remote.core03.v1");
   if (remoteAvailable && deps.harnessRemote?.supportsBinaryWorkspaceRead()) {
@@ -132154,7 +132320,6 @@ async function describeTransport(deps, params) {
 // packages/plugin/src/rpc-router/routes-transport.ts
 var dshWebOpenSchema = external_exports.object({ port: external_exports.number().int().min(1024).max(65535).optional() }).strict();
 var secureNegotiateSchema = external_exports.object({ maxMessageBytes: external_exports.literal(NEGOTIATED_SECURE_MESSAGE_BYTES) }).strict();
-var historyConfigureSchema = external_exports.object({ compact: external_exports.boolean() }).strict();
 function requireTransportUpgrade(deps) {
   return requireFeature(
     deps.transportUpgrade,
@@ -132172,11 +132337,13 @@ function buildTransportRoutes(deps) {
       return { maxMessageBytes: NEGOTIATED_SECURE_MESSAGE_BYTES };
     }],
     ["remote.history.configure", (params) => {
-      const { compact } = historyConfigureSchema.parse(params);
+      const mode2 = historyConfigureSchema.parse(params);
       for (const bridge of [deps.harnessRemote, deps.codex, deps.acp]) {
-        if (bridge !== void 0) bridge.compactHistoryEnabled = compact;
+        if (bridge === void 0) continue;
+        bridge.compactHistoryEnabled = mode2.compact;
+        bridge.filterHistoryTools = "filterTools" in mode2;
       }
-      return { compact };
+      return mode2;
     }],
     ["dsh.web.open", (params) => {
       const { port } = dshWebOpenSchema.parse(params);
@@ -132491,10 +132658,13 @@ var HostServerConnection = class {
   }
   async run() {
     this.authRecoveryAttempted = false;
+    let retryAfterDisconnect = false;
     while (!this.stopped) {
       try {
-        await this.connectOnce();
+        await this.connectOnce(retryAfterDisconnect);
+        retryAfterDisconnect = !this.reconnectRequested;
       } catch (error62) {
+        retryAfterDisconnect = false;
         if (this.stopped) return;
         const code = errorCode4(error62);
         if (code === "CREDENTIALS_REFRESHED") continue;
@@ -132538,15 +132708,18 @@ var HostServerConnection = class {
       if (!this.config.reconnect.enabled) return;
       await this.waitBeforeRetry();
       if (this.reconnectRequested) {
+        retryAfterDisconnect = false;
         this.reconnectRequested = false;
         continue;
       }
     }
   }
-  async connectOnce() {
+  async connectOnce(retryAfterDisconnect) {
     this.failedCredentialRevision = await this.readStoredAuthorizationRevision();
-    const gatewayBaseUrl = await this.api.discoverHostGateway(this.identity) ?? this.api.baseUrl;
+    const route = await this.api.discoverHostGateway(this.identity);
+    const gatewayBaseUrl = route?.origin ?? this.api.baseUrl;
     if (this.stopped) return;
+    const retryCached = retryAfterDisconnect && route?.source === "cache" && gatewayBaseUrl === this.gatewayBaseUrl;
     if (this.gatewayBaseUrl !== void 0 && gatewayBaseUrl !== this.gatewayBaseUrl) await this.dropTunnels();
     this.gatewayBaseUrl = gatewayBaseUrl;
     const credentials = await this.api.authenticate(this.identity);
@@ -132617,7 +132790,7 @@ var HostServerConnection = class {
         }
         const preserve = this.config.reconnect.enabled && !this.stopped && !this.reconnectRequested && (error62 === void 0 ? retainOnClose : isRetryable(error62)) && !invalidControl && !TERMINAL_AUTH_ERRORS.has(this.terminalError ?? "") && [...this.tunnels.values()].some((tunnel) => tunnel.lease?.canDetach());
         const cleanup = preserve ? Promise.all([...this.tunnels.values()].filter((tunnel) => !tunnel.lease?.canDetach()).map((tunnel) => this.dropTunnel(tunnel.connectionId))) : this.dropTunnels();
-        const invalidate = reroute || !acknowledged && !this.stopped && error62 !== void 0 ? this.api.forgetHostGateway() : Promise.resolve();
+        const invalidate = reroute || !acknowledged && !this.stopped && isGatewayHandshakeFailure(error62) ? this.api.forgetHostGateway() : Promise.resolve();
         void Promise.allSettled([invalidate, cleanup]).finally(() => error62 === void 0 ? resolve13() : reject(error62));
       };
       let forceDrainWake;
@@ -132796,7 +132969,7 @@ var HostServerConnection = class {
         }, timeoutMs);
         livenessTimer.unref?.();
       };
-      upgradeTimer = setTimeout(() => closeSocket(4001, "upgrade timeout"), 3e4);
+      upgradeTimer = setTimeout(() => closeSocket(4001, "upgrade timeout"), retryCached ? 1e4 : 3e4);
       upgradeTimer.unref?.();
       socket.onopen = () => {
         if (settled || closing || this.socket !== socket) return;
@@ -134158,6 +134331,13 @@ var ControlConnectionError = class extends Error {
   closeCode;
   reason;
 };
+function isGatewayHandshakeFailure(error62) {
+  if (!(error62 instanceof ControlConnectionError) || error62.code !== "CONNECTION_FAILED") return false;
+  if (error62.phase === "ws_upgrade" && error62.reason?.startsWith("http_")) {
+    return error62.reason !== "http_429" && error62.reason !== "http_401" && error62.reason !== "http_403";
+  }
+  return (error62.phase === "ws_upgrade" || error62.phase === "ws_hello") && error62.closeCode !== 4008 && error62.closeCode !== 4012;
+}
 var KNOWN_CONTROL_CLOSE_REASONS = {
   "server shutdown": "server_shutdown",
   "heartbeat timeout": "heartbeat_timeout",
@@ -135236,6 +135416,10 @@ var SESSION_LIST_INVALIDATING_EVENTS = /* @__PURE__ */ new Set([
 ]);
 var core03Calls = [
   "actionCards/act",
+  "cuaAccess/animationsAvailable",
+  "cuaAccess/previewAvailable",
+  "cuaAccess/sessionAppIcon",
+  "userQuestions/holdTimeout",
   "goals/get",
   "mcpManager/probe",
   "mcpManager/restart",
@@ -135245,7 +135429,18 @@ var core03Calls = [
   "subagents/interruptByUser",
   "subagents/selectModelByUser"
 ];
-var core03Streams = ["mcpManager/watch", "sessionAutoResume/watch", "sessionStatus/follow"];
+var core03Streams = [
+  "cuaAccess/sessionApps",
+  "mcpManager/watch",
+  "sessionAutoResume/watch",
+  "sessionStatus/follow",
+  "userQuestions/watchTimeout"
+];
+function requiresLocalCuaConsent(frame) {
+  if (frame.event !== "user-questions/request" || !isRecord32(frame.request)) return false;
+  const questions = frame.request.questions;
+  return Array.isArray(questions) && questions.some((question) => isRecord32(question) && (question.id === "cua-app-access" || question.id === "cua-system-input"));
+}
 var HARNESS_REMOTE_ALLOWLIST = [
   ...core03Calls,
   ...core03Streams,
@@ -135455,6 +135650,7 @@ var HarnessRemoteBridge = class {
     this.terminalCarrier = usesDuplexTerminal(harnessVersion) ? new TerminalCarrierCompat(gateway) : void 0;
   }
   compactHistoryEnabled = false;
+  filterHistoryTools = false;
   lifetime = new AbortController();
   workspaceDownloads = new WorkspaceDownloadPeer(
     (endpoint, args) => this.call({ endpoint: `workspaceFiles/${endpoint}`, payload: { args } }, true, { additional: false }),
@@ -135579,8 +135775,8 @@ var HarnessRemoteBridge = class {
     if (params.endpoint === "workspace/create") {
       const request2 = parseStrictRequestEnvelope(params.payload, "Invalid workspace creation request.");
       params = { ...params, payload: { args: { request: request2 } } };
-      const folder = typeof request2.path === "string" ? request2.path : "";
-      await ensureHostWorkspaceDirectory(folder);
+      const folder2 = typeof request2.path === "string" ? request2.path : "";
+      await ensureHostWorkspaceDirectory(folder2);
     }
     if (params.endpoint === "session/create") {
       const request2 = parseStrictRequestEnvelope(params.payload, "Invalid session creation request.");
@@ -135701,7 +135897,7 @@ var HarnessRemoteBridge = class {
       }
       const wireResult = normalizeWorkspaceBinaryResult2(
         params.endpoint,
-        this.compactHistoryEnabled && ["session/page", "session/events", "session/history", "subagent/history"].includes(params.endpoint) ? compactHistory(filteredResult) : filteredResult,
+        this.compactHistoryEnabled && ["session/page", "session/events", "session/history", "subagent/history"].includes(params.endpoint) ? compactHistory(filteredResult, this.filterHistoryTools && params.endpoint !== "session/events") : filteredResult,
         binaryWorkspaceRead
       );
       this.completeWorkspaceResponseGuard(params, wireResult)?.();
@@ -136136,6 +136332,14 @@ var HarnessRemoteBridge = class {
           if (isRecord32(value) && value.type === "ready") {
             eventClientId = typeof value.clientId === "string" ? value.clientId : void 0;
           }
+          if (isRecord32(value) && value.type === "waterfall" && requiresLocalCuaConsent(value)) {
+            if (!eventClientId || typeof value.eventId !== "string") throw new RpcError("INVALID_MESSAGE", "Invalid Host question.");
+            const result = await this.gateway.dispatch("$events/result", {
+              args: { clientId: eventClientId, eventId: value.eventId, outcome: { kind: "next" } }
+            }, signal);
+            if (!result.ok) throw new RpcError("METHOD_NOT_ALLOWED", "Cannot delegate Host consent.");
+            continue;
+          }
           if (eventClientId && this.hive && isRecord32(value) && value.type === "waterfall" && await this.hive.consumeDshApproval(eventClientId, value, signal)) continue;
           if (this.sessionListCache !== void 0 && isRecord32(value) && value.type === "emit" && typeof value.event === "string" && SESSION_LIST_INVALIDATING_EVENTS.has(value.event)) {
             this.sessionListCache.invalidate();
@@ -136150,7 +136354,7 @@ var HarnessRemoteBridge = class {
         const frame = {
           streamId,
           hasValue: true,
-          ...value === void 0 ? {} : { value: historyFollow && this.compactHistoryEnabled && isCompactSnapshot(value) ? compactHistory(value) : value }
+          ...value === void 0 ? {} : { value: historyFollow && this.compactHistoryEnabled && isCompactSnapshot(value) ? compactHistory(value, this.filterHistoryTools) : value }
         };
         const eventMessage = createEvent("harness.remote.frame", frame);
         const encodedEvent = encodeMessage(eventMessage);
@@ -137246,13 +137450,13 @@ function matchesSignalReason(message, reason) {
 }
 function isCommandSuccess(result) {
   if (result.ok !== true || !isRecord33(result.value)) return false;
-  const command = isRecord33(result.value.result) ? result.value.result : void 0;
-  return command?.kind === "success";
+  const command2 = isRecord33(result.value.result) ? result.value.result : void 0;
+  return command2?.kind === "success";
 }
 function commandText2(result) {
   if (result.ok !== true || !isRecord33(result.value)) return void 0;
-  const command = isRecord33(result.value.result) ? result.value.result : void 0;
-  return typeof command?.text === "string" && command.text.trim() !== "" ? command.text : void 0;
+  const command2 = isRecord33(result.value.result) ? result.value.result : void 0;
+  return typeof command2?.text === "string" && command2.text.trim() !== "" ? command2.text : void 0;
 }
 function sanitizeMessage(message) {
   return message.length <= 2e3 ? message : `${message.slice(0, 2e3)}\u2026`;
@@ -137441,16 +137645,28 @@ var advertisement = external_exports.object({
   agents: external_exports.array(external_exports.object({ id: external_exports.string().max(64), label: external_exports.string().max(128).optional() })).max(128)
 });
 var HiveNeighbours = class {
-  constructor(self, invited, receive) {
+  constructor(self, invited, receive, index, disconnected) {
     this.self = self;
     this.invited = invited;
     this.receive = receive;
+    this.index = index;
+    this.disconnected = disconnected;
   }
   sources = /* @__PURE__ */ new Map();
   hosts = /* @__PURE__ */ new Map();
   next = 0;
   sequence = -1;
   outgoing = [];
+  close() {
+    for (const host of this.hosts.values()) this.disconnected?.(host.id);
+    this.hosts.clear();
+    this.sources.clear();
+  }
+  forget(node2) {
+    const host = this.hosts.get(node2);
+    if (host) this.disconnected?.(host.id);
+    this.hosts.delete(node2);
+  }
   queue(frame) {
     if (this.outgoing.length >= 256) throw new Error("hive-overflow");
     this.outgoing.push(frame);
@@ -137462,7 +137678,7 @@ var HiveNeighbours = class {
     if (this.sources.size >= 64 || Array.from(this.sources.values()).some((s) => s.node === node2 && s.room === room)) return;
     const ch = ++this.next;
     this.queue(["open", ch, node2 + (room ? "/t/" + room : "/hive"), {}]);
-    this.sources.set(ch, { node: node2, room, host: this.hosts.get(node2)?.id, position: 0, pending: /* @__PURE__ */ new Set() });
+    this.sources.set(ch, { node: node2, room, host: this.hosts.get(node2)?.id, position: 0, pending: /* @__PURE__ */ new Map() });
   }
   prune() {
     for (const [ch, source] of this.sources) {
@@ -137477,7 +137693,7 @@ var HiveNeighbours = class {
     const current = new Set(nodes.filter((n) => n !== this.self).slice(0, 16));
     for (const [ch, source] of this.sources) {
       if (current.has(source.node)) continue;
-      this.hosts.delete(source.node);
+      this.forget(source.node);
       this.sources.delete(ch);
       this.queue(["close", ch]);
     }
@@ -137499,7 +137715,7 @@ var HiveNeighbours = class {
     const { node: node2, room } = source;
     if (entries === null) {
       this.sources.delete(ch);
-      if (!room) this.hosts.delete(node2);
+      if (!room) this.forget(node2);
       return;
     }
     if (first2?.epoch) {
@@ -137521,17 +137737,25 @@ var HiveNeighbours = class {
       if (row.here) {
         const parsed = advertisement.safeParse(row.here);
         if (!parsed.success || parsed.data.id === this.self || source.host && source.host !== parsed.data.id) {
-          this.hosts.delete(node2);
+          this.forget(node2);
           throw new Error("invalid-host");
         }
         source.host = parsed.data.id;
         this.hosts.set(node2, parsed.data);
       }
-      if (typeof row.room === "string" && row.room.length <= 64 && Array.isArray(row.nodes) && row.nodes.includes(this.self) && source.pending.size < 64) source.pending.add(row.room);
+      if (typeof row.room !== "string" || !routingId.safeParse(row.room).success || source.pending.size >= 64) continue;
+      const nodes = external_exports.array(routingId).max(17).safeParse(row.nodes);
+      if (nodes.success || row.deleted === true) {
+        source.pending.set(row.room, { nodes: nodes.data ?? [], deleted: row.deleted === true });
+      }
     }
     const host = this.hosts.get(node2);
-    if (!room && host) {
-      for (const id7 of source.pending) if (this.invited(id7, host.id)) this.follow(node2, id7);
+    if (!room && host && this.unique(host.id)) {
+      for (const [id7, { nodes, deleted }] of source.pending) {
+        const included = nodes.includes(this.self);
+        this.index?.(id7, host.id, included && nodes.includes(host.id), deleted);
+        if (included && this.invited(id7, host.id)) this.follow(node2, id7);
+      }
       source.pending.clear();
     }
     if (entries.length) this.queue(["ack", ch, source.epoch, source.position]);
@@ -137557,9 +137781,11 @@ function allowedHiveOnlyFeed(id7, name2) {
 }
 var HiveFeeds = class {
   constructor(invited = () => false, result = () => {
-  }) {
+  }, index, disconnected) {
     this.invited = invited;
     this.result = result;
+    this.index = index;
+    this.disconnected = disconnected;
   }
   id = hiveId();
   boot = hiveId();
@@ -137651,11 +137877,14 @@ var HiveFeeds = class {
       denied: [],
       signal,
       readers: /* @__PURE__ */ new Map(),
-      peers: new HiveNeighbours(this.id, this.invited, this.result)
+      peers: new HiveNeighbours(this.id, this.invited, this.result, this.index, this.disconnected)
     };
     this.links.set(node2, link3);
     const close = () => {
-      if (this.links.get(node2) === link3) this.links.delete(node2);
+      if (this.links.get(node2) === link3) {
+        this.links.delete(node2);
+        link3.peers.close();
+      }
       link3.wake?.();
     };
     signal.addEventListener("abort", close, { once: true });
@@ -137710,28 +137939,28 @@ async function call(carrier, endpoint, request2) {
   if (!result.ok) throw new Error("dsh-refused");
   return record5(result.value);
 }
-async function createDsh(carrier, requested, lifetime2) {
+async function dshWorkspaces(carrier, lifetime2) {
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, lifetime2, AbortSignal.timeout(15e3)]);
   const source = await carrier.gateway.open("workspace/follow", { args: {} }, signal);
   const iterator = source[Symbol.asyncIterator]();
-  let cwd2;
-  let workspaceId;
   try {
     const first2 = await iterator.next();
     const frame = record5(first2.value);
     if (first2.done || frame.type !== "baseline") throw new Error("no-workspaces");
-    const matches = array2(record5(frame.value).items).map(record5).filter((row) => !requested || requested === "~" || row.path === requested);
-    if (matches.length !== 1) throw new Error("choose-workspace");
-    cwd2 = string4(matches[0].path);
-    workspaceId = string4(matches[0].workspaceId);
-    if (!cwd2 || !workspaceId) throw new Error("invalid-workspace");
-    await assertAllowedWorkspacePath(cwd2);
-    signal.throwIfAborted();
+    return array2(record5(frame.value).items).map(record5);
   } finally {
     stop.abort();
     await iterator.return?.();
   }
+}
+async function createDsh(carrier, requested, lifetime2) {
+  const matches = (await dshWorkspaces(carrier, lifetime2)).filter((row) => !requested || requested === "~" || row.path === requested);
+  if (matches.length !== 1) throw new Error("choose-workspace");
+  const cwd2 = string4(matches[0].path);
+  const workspaceId = string4(matches[0].workspaceId);
+  if (!cwd2 || !workspaceId) throw new Error("invalid-workspace");
+  await assertAllowedWorkspacePath(cwd2);
   lifetime2.throwIfAborted();
   const { sessionId } = await call(carrier, "session/create", { workspaceId });
   if (typeof sessionId !== "string" || !sessionId || sessionId.includes("/")) throw new Error("invalid-session");
@@ -137796,11 +138025,11 @@ var DshSession = class {
   // Match both before answering. A native UI can also prompt this session.
   async allowOnce(clientId, frame, signal, enabled) {
     const { eventId } = frame;
-    const { callId, toolName } = record5(frame.request);
+    const { callId: callId2, toolName } = record5(frame.request);
     const pending = this.pending;
-    if (!pending || !clientId || frame.agentId !== this.sessionId || typeof eventId !== "string" || !eventId || typeof callId !== "string" || !callId || typeof toolName !== "string" || !["bash", "read", "write", "edit", "apply_patch", "glob", "grep", "web_fetch", "web_search"].includes(toolName)) return false;
+    if (!pending || !clientId || frame.agentId !== this.sessionId || typeof eventId !== "string" || !eventId || typeof callId2 !== "string" || !callId2 || typeof toolName !== "string" || !["bash", "read", "write", "edit", "apply_patch", "glob", "grep", "web_fetch", "web_search"].includes(toolName)) return false;
     if (this.answered.has(eventId)) return true;
-    const match = () => Array.from(this.asked).find(([, ask]) => ask.callId === callId && ask.toolName === toolName);
+    const match = () => Array.from(this.asked).find(([, ask]) => ask.callId === callId2 && ask.toolName === toolName);
     if (!match() && !signal.aborted && !this.stop.signal.aborted) {
       await new Promise((resolve13) => {
         const done = () => {
@@ -137861,9 +138090,9 @@ var DshSession = class {
             return;
           }
         } else if (event2.type === "approval/asked" && this.current !== void 0 && this.pending?.turn === this.current) {
-          const { id: id7, callId, toolName } = data2;
-          if (this.asked.size < 256 && typeof id7 === "string" && id7 && typeof callId === "string" && typeof toolName === "string") {
-            this.asked.set(id7, { callId, toolName });
+          const { id: id7, callId: callId2, toolName } = data2;
+          if (this.asked.size < 256 && typeof id7 === "string" && id7 && typeof callId2 === "string" && typeof toolName === "string") {
+            this.asked.set(id7, { callId: callId2, toolName });
             for (const check2 of this.waiting) check2();
           }
         } else if (event2.type === "approval/decided" && typeof data2.id === "string") {
@@ -138148,18 +138377,23 @@ var Room = class {
     this.feeds.remoteAgent(guest.host, guest.agent.id);
   }
   put(by, body) {
-    const id7 = hiveId();
+    const time3 = ++this.clock;
+    const id7 = time3 + "." + this.feeds.id + "." + hiveId();
     this.feeds.append(this.feeds.id + "/t/" + this.id, {
       id: id7,
       by,
-      at: [++this.clock, this.feeds.id],
+      at: [time3, this.feeds.id],
       time: Date.now(),
       ...body
     });
     return id7;
   }
   change(task, state2, who, result) {
-    task.rev = this.put(result ? who : "you", { task: task.id, on: task.rev, change: { state: state2, who, result } });
+    task.rev = this.put(result ? who : "you", {
+      task: task.id,
+      on: task.rev,
+      change: { state: state2, who, result }
+    });
     task.state = state2;
   }
   answer(member, answer) {
@@ -138263,7 +138497,206 @@ var Room = class {
     this.paused = true;
     for (const pending of this.pending.values()) pending.stopped = true;
     this.put("you", { paused: true });
+    for (const id7 of this.remoteTasks.keys()) {
+      const task = this.tasks.get(id7);
+      task.state = "open";
+      task.rev = this.put("you", { task: id7, on: task.rev, change: { state: "open", who: null } });
+    }
+    this.remoteTasks.clear();
     await Promise.all(Array.from(this.pending.keys(), (member) => this.cancel(member.key)));
+  }
+};
+
+// packages/plugin/src/hive/guest.ts
+var folder = external_exports.string().min(1).max(4096).optional();
+var binding = external_exports.object({ agent: agentId, node: nodeName, cwd: folder });
+var recordId = external_exports.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/);
+var command = external_exports.object({
+  id: recordId,
+  at: external_exports.tuple([external_exports.number().int().positive().max(1e12), nodeName]),
+  by: external_exports.literal("you")
+}).and(external_exports.union([
+  external_exports.object({ open: external_exports.object({ cwd: folder }) }),
+  external_exports.object({ seat: binding.extend({ id: nodeName }) }),
+  external_exports.object({ seatRebind: binding.extend({ seat: nodeName }) }),
+  external_exports.object({ seatRemove: external_exports.object({ seat: nodeName }) }),
+  external_exports.object({ paused: external_exports.boolean() }),
+  external_exports.object({ deleted: external_exports.literal(true) }),
+  external_exports.object({
+    say: external_exports.string().trim().min(1).max(16384),
+    to: external_exports.array(nodeName).max(maxRoomMembers),
+    start: external_exports.literal(false).optional(),
+    about: external_exports.never().optional()
+  }),
+  external_exports.object({ add: external_exports.object({ id: nodeName, title: external_exports.string().min(1).max(512), details: external_exports.string().max(16384).optional() }) }),
+  external_exports.object({ task: nodeName, on: recordId, change: external_exports.object({ state: external_exports.enum(["doing", "open", "done"]), who: nodeName.nullish() }) })
+]));
+function guestWorkspace(roots, hint) {
+  const local = roots.filter((root2) => root2 && root2 !== "~");
+  if (!local.length) throw new Error("no-workspaces");
+  if (hint && local.includes(hint)) return hint;
+  const name2 = (path) => path.split(/[\\/]/).filter(Boolean).at(-1)?.toLowerCase();
+  const wanted = hint && name2(hint);
+  return wanted && local.find((root2) => name2(root2) === wanted) || local[0];
+}
+var GuestRooms = class {
+  constructor(feeds, send) {
+    this.feeds = feeds;
+    this.send = send;
+  }
+  visits = /* @__PURE__ */ new Map();
+  opening = Promise.resolve();
+  follows(room, owner) {
+    const visit2 = this.visits.get(room);
+    return visit2?.owner === owner && visit2.joined;
+  }
+  index(room, owner, joined, deleted) {
+    const visit2 = this.visits.get(room);
+    if (!visit2) {
+      if (!joined || deleted || this.visits.size >= 64) return;
+      this.visits.set(room, {
+        owner,
+        joined,
+        deleted,
+        opened: false,
+        paused: false,
+        seen: 0,
+        clock: 0,
+        seats: /* @__PURE__ */ new Map(),
+        nodes: /* @__PURE__ */ new Map(),
+        tasks: /* @__PURE__ */ new Map()
+      });
+      return;
+    }
+    if (visit2.owner !== owner || visit2.deleted) return;
+    visit2.joined = joined && !deleted;
+    visit2.deleted = deleted;
+    if (visit2.joined) return;
+    for (const seat of visit2.seats.values()) this.drop(seat);
+    visit2.seats.clear();
+    if (deleted) {
+      visit2.tasks.clear();
+      visit2.nodes.clear();
+    }
+    this.feeds.remove(this.feeds.id + "/t/" + room);
+    this.feeds.append(this.feeds.id + "/hive", { room, nodes: [] }, "r/" + room);
+    this.feeds.pruneNeighbours();
+  }
+  receive(room, owner, body) {
+    const visit2 = this.visits.get(room);
+    if (!visit2?.joined || visit2.owner !== owner) return;
+    const parsed = command.safeParse(body);
+    if (!parsed.success) {
+      const result = remoteRecord.safeParse(body);
+      if (!result.success) return;
+      const { id: id7, by, at, task: key, on, change } = result.data;
+      const task = key && visit2.tasks.get(key);
+      if (!task || !change || task.rev !== on || task.assignee !== by || visit2.nodes.get(by) !== at[1] || !id7.startsWith(at[0] + "." + at[1] + ".") || !change.state && change.step === void 0 && !change.steps) return;
+      task.rev = id7;
+      if (change.state) task.assignee = void 0;
+      return;
+    }
+    const row = parsed.data;
+    const [time3, author] = row.at;
+    if (author !== owner || time3 <= visit2.seen || !row.id.startsWith(time3 + "." + owner + ".")) return;
+    visit2.seen = time3;
+    visit2.clock = Math.max(visit2.clock, time3);
+    if ("deleted" in row) return this.index(room, owner, false, true);
+    if ("open" in row && !visit2.opened) {
+      visit2.opened = true;
+      visit2.cwd = row.open.cwd;
+    }
+    if (!visit2.opened) return;
+    if ("seat" in row || "seatRebind" in row || "seatRemove" in row) {
+      const id7 = "seat" in row ? row.seat.id : "seatRebind" in row ? row.seatRebind.seat : row.seatRemove.seat;
+      const previous = visit2.seats.get(id7);
+      if (previous) {
+        if ("seat" in row) return;
+        this.drop(previous);
+        visit2.seats.delete(id7);
+      }
+      visit2.nodes.delete(id7);
+      if ("seatRemove" in row || id7 === "you" || visit2.nodes.size >= maxRoomMembers) return;
+      const spec = "seat" in row ? row.seat : row.seatRebind;
+      visit2.nodes.set(id7, spec.node);
+      if (spec.node !== this.feeds.id) return;
+      const seat = {
+        room,
+        id: id7,
+        agent: spec.agent,
+        cwd: spec.cwd ?? visit2.cwd,
+        ended: (success3) => {
+          if (!seat.pending) return;
+          const { assignment } = seat.pending;
+          seat.pending = void 0;
+          this.reply(visit2, seat, success3 ? seat.answer : void 0, assignment);
+          seat.answer = void 0;
+        }
+      };
+      visit2.seats.set(id7, seat);
+    } else if ("paused" in row) {
+      visit2.paused = row.paused;
+      if (row.paused) for (const seat of visit2.seats.values()) this.drop(seat);
+    } else if ("say" in row && !visit2.paused) {
+      for (const seat of visit2.seats.values()) {
+        if (!row.to.length || row.to.includes(seat.id)) this.dispatch(visit2, seat, row.say);
+      }
+    } else if ("add" in row && visit2.tasks.size < 64 && !visit2.tasks.has(row.add.id)) {
+      visit2.tasks.set(row.add.id, { rev: row.id, text: row.add.details || row.add.title });
+    } else if ("task" in row) {
+      const task = visit2.tasks.get(row.task);
+      if (!task || task.rev !== row.on) return;
+      task.rev = row.id;
+      task.assignee = row.change.state === "doing" ? row.change.who ?? void 0 : void 0;
+      const seat = row.change.who && visit2.seats.get(row.change.who);
+      if (seat && !visit2.paused && row.change.state === "doing") {
+        this.dispatch(visit2, seat, task.text, { task: row.task, on: row.id });
+      }
+    }
+  }
+  dispatch(visit2, seat, text, assignment) {
+    if (seat.pending) return this.reply(visit2, seat, void 0, assignment);
+    const turn = { assignment };
+    seat.pending = turn;
+    this.opening = this.opening.then(async () => {
+      if (seat.pending !== turn) return;
+      try {
+        await this.send(seat, text);
+      } catch {
+        if (seat.pending === turn) seat.ended(false);
+      }
+    });
+  }
+  reply(visit2, seat, answer, assignment) {
+    const host = this.feeds.id;
+    const put = (body) => {
+      const time3 = ++visit2.clock;
+      const id7 = time3 + "." + host + "." + hiveId();
+      this.feeds.append(host + "/t/" + seat.room, { id: id7, at: [time3, host], by: seat.id, time: Date.now(), ...body });
+      return id7;
+    };
+    put(answer ? { say: answer, to: ["you"], about: assignment?.task } : { trouble: "No confirmed reply." });
+    if (assignment) {
+      const task = visit2.tasks.get(assignment.task);
+      if (task?.rev === assignment.on) task.rev = put({
+        ...assignment,
+        change: { state: answer ? "done" : "open", result: answer, who: answer ? seat.id : null }
+      });
+    }
+    this.feeds.append(host + "/hive", { room: seat.room, nodes: [visit2.owner, host] }, "r/" + seat.room);
+  }
+  drop(seat) {
+    seat.pending = seat.answer = void 0;
+    seat.release?.();
+  }
+  disconnected(owner) {
+    for (const visit2 of this.visits.values()) {
+      if (visit2.owner === owner) for (const seat of visit2.seats.values()) this.drop(seat);
+    }
+  }
+  close() {
+    for (const visit2 of this.visits.values()) for (const seat of visit2.seats.values()) this.drop(seat);
+    this.visits.clear();
   }
 };
 
@@ -138398,6 +138831,7 @@ var Session2 = class {
   modeChange = "idle";
   native;
   room;
+  visitor;
   seat;
   turn = 0;
   seq = 0;
@@ -138440,6 +138874,7 @@ var Session2 = class {
   }
   finish(kind) {
     this.room?.ended(this, kind === "completed");
+    this.visitor?.ended(kind === "completed");
     this.answer = "";
     this.busy = false;
     this.turnId = this.attempt = void 0;
@@ -138478,7 +138913,7 @@ var Session2 = class {
       this.finish(outcome.kind === "completed" ? "completed" : outcome.kind === "aborted" ? "cancelled" : "failed");
     }
   }
-  permission(handle, title, callId, toolName, upstream) {
+  permission(handle, title, callId2, toolName, upstream) {
     if (typeof handle !== "string" || !handle || this.approvals.has(handle)) return;
     const options = [
       { id: "allow-once", kind: "allow-once", label: "Allow once" },
@@ -138495,7 +138930,7 @@ var Session2 = class {
     this.emit("permission.request", { request: {
       requestId: handle,
       toolName: string4(toolName) ?? "tool",
-      callId,
+      callId: callId2,
       title: description,
       description,
       options
@@ -138510,6 +138945,7 @@ var Session2 = class {
   }
   message(attemptId, text) {
     this.room?.answer(this, text);
+    if (this.visitor?.pending) this.visitor.answer = text.slice(0, 32768);
     this.emit("assistant.message", { canonical: true, attemptId, anchor: attemptId, blocks: [{ type: "text", text }] });
   }
   frame(method, params) {
@@ -138544,17 +138980,29 @@ var Session2 = class {
   }
 };
 var HiveHost = class {
-  constructor(peer, available, acp, backends = () => [], dsh) {
+  constructor(peer, available, acp, backends = () => [], dsh, codexRoots = async () => []) {
     this.peer = peer;
     this.available = available;
     this.acp = acp;
     this.backends = backends;
     this.dsh = dsh;
+    this.codexRoots = codexRoots;
+    this.feeds = new HiveFeeds(
+      (room, host) => this.rooms.get(room)?.invited(host) ?? this.guests.follows(room, host),
+      (room, host, body) => {
+        const local = this.rooms.get(room);
+        if (local) local.receive(host, body);
+        else this.guests.receive(room, host, body);
+      },
+      (room, host, joined, deleted) => {
+        if (!this.rooms.has(room)) this.guests.index(room, host, joined, deleted);
+      },
+      (host) => this.guests.disconnected(host)
+    );
+    this.guests = new GuestRooms(this.feeds, (seat, text) => this.visit(seat, text));
   }
-  feeds = new HiveFeeds(
-    (room, host) => this.rooms.get(room)?.invited(host) === true,
-    (room, host, body) => this.rooms.get(room)?.receive(host, body)
-  );
+  feeds;
+  guests;
   deletedRooms = /* @__PURE__ */ new Set();
   changingRooms = /* @__PURE__ */ new Set();
   rooms = /* @__PURE__ */ new Map();
@@ -138563,6 +139011,39 @@ var HiveHost = class {
   lifetime = new AbortController();
   opening = false;
   closed = false;
+  async guestRoots(agent) {
+    if (agent.id === "codex") return this.codexRoots();
+    const rows = agent.acp ? array2(await this.acp.call({ method: "dsh/workspaceList", params: { backend: agent.acp } })).map(record5) : await dshWorkspaces(this.dsh, this.lifetime.signal);
+    return rows.flatMap((row) => string4(row.path) ?? []);
+  }
+  async visit(seat, text) {
+    let session2 = Array.from(this.sessions.values()).find((s) => s.visitor === seat);
+    if (!session2) {
+      if (this.occupied() >= maxRoomMembers) throw new RoomLimit();
+      const pending = seat.pending;
+      const agent = this.agent(seat.agent);
+      const cwd2 = guestWorkspace(await this.guestRoots(agent), seat.cwd);
+      if (pending !== seat.pending || this.closed) return;
+      const created = await this.open(agent, { kind: "create", cwd: cwd2 }, void 0, true);
+      if (pending !== seat.pending || this.closed || !this.streams.has(created.streamId) || created.cwd !== cwd2 || created.mode === "full-access" || created.syntheticBypass || this.occupied() >= maxRoomMembers) {
+        await this.releaseMember(created);
+        throw new Error("seat-unavailable");
+      }
+      created.visitor = seat;
+      created.seat = seat.id;
+      seat.release = () => {
+        void this.releaseMember(created);
+      };
+      this.sessions.set(created.key, created);
+      session2 = created;
+    }
+    if (session2.mode === "full-access" || session2.syntheticBypass) throw new ModeUnavailable();
+    const result = await this.dispatch({ op: "submit", key: session2.key, input: { text, clientMessageId: randomUUID28() } }, seat);
+    if (!record5(result).accepted) throw new Error("not-accepted");
+  }
+  occupied() {
+    return Array.from(this.sessions.values()).filter((s) => s.room || s.visitor).length;
+  }
   settingsRooms() {
     return Array.from(this.rooms.values(), (room) => room.settingsView());
   }
@@ -138642,7 +139123,7 @@ var HiveHost = class {
       mode: s.mode,
       syntheticBypass: s.syntheticBypass,
       busy: s.busy,
-      room: s.room?.id,
+      room: s.room?.id ?? s.visitor?.room,
       seat: s.seat,
       agent: s.agent.id,
       label: s.agent.label,
@@ -138672,6 +139153,11 @@ var HiveHost = class {
   }
   forget(session2) {
     session2.room?.disconnected(session2);
+    if (session2.visitor) {
+      session2.visitor.ended(false);
+      session2.visitor.release = void 0;
+      session2.visitor = void 0;
+    }
     session2.syntheticBypass = false;
     session2.bypassGeneration++;
     if (this.sessions.get(session2.key) === session2) this.sessions.delete(session2.key);
@@ -138798,10 +139284,10 @@ var HiveHost = class {
     return page.items.flatMap((value) => {
       const item = record5(value);
       const id7 = string4(item.conversationId);
-      const folder = string4(item.cwd);
-      if (!id7 || !folder || path && folder !== path) return [];
+      const folder2 = string4(item.cwd);
+      if (!id7 || !folder2 || path && folder2 !== path) return [];
       const updatedAt = [item.updatedAt, item.createdAt].find((date6) => typeof date6 === "number" && Number.isSafeInteger(date6) && date6 > 0);
-      return [{ id: id7, cwd: folder, title: string4(item.title), updatedAt }];
+      return [{ id: id7, cwd: folder2, title: string4(item.title), updatedAt }];
     });
   }
   async acpHistory(backend, sessionId, cwd2, limit = 100) {
@@ -138833,12 +139319,12 @@ var HiveHost = class {
         for (const s of this.sessions.values()) if (s.agent.id === agent.id && s.sessionId === target3.sessionId) {
           if (forRoom) throw new Error("already-live");
           if (target3.cwd && target3.cwd !== "~" && target3.cwd !== s.cwd) throw new Error("workspace-mismatch");
-          if (s.room && mode2) throw new ModeUnavailable();
+          if (s.visitor || s.room && mode2) throw new ModeUnavailable();
           if (mode2 && (s.mode !== mode2 || s.modeChange !== "idle")) await this.setMode(s, mode2);
           return s;
         }
       }
-      if (!forRoom && Array.from(this.sessions.values()).filter((s) => !s.room).length >= maxDirectSessions) throw new Error("busy");
+      if (!forRoom && Array.from(this.sessions.values()).filter((s) => !s.room && !s.visitor).length >= maxDirectSessions) throw new Error("busy");
       if (target3.kind === "resume") {
         const { sessionId } = target3;
         if (agent.acp) {
@@ -138963,7 +139449,7 @@ var HiveHost = class {
       return { ok: false, error: { code: "failed", message: "Agent operation could not be confirmed." } };
     }
   }
-  async dispatch(req) {
+  async dispatch(req, visitor) {
     if (this.closed) throw new Error("closed");
     if (req.op === "list") return {
       backends: this.agents().filter((a) => !req.only || req.only.includes(a.id)).map((a) => ({
@@ -139025,7 +139511,7 @@ var HiveHost = class {
         const remote = this.feeds.remoteAgent(host, id7);
         return { host, agent: { id: remote.id, label: remote.label ?? remote.id }, cwd: req.folders?.[host] };
       });
-      const occupied = Array.from(this.sessions.values()).filter((s) => s.room).length;
+      const occupied = this.occupied();
       if (occupied + agents.filter((a) => !("host" in a)).length > maxRoomMembers) throw new RoomLimit();
       const members2 = [];
       try {
@@ -139106,6 +139592,7 @@ var HiveHost = class {
     const session2 = this.sessions.get(req.key);
     if (!session2 && req.op === "attach") throw new NotLive();
     if (!session2) throw new Error("not-live");
+    if (session2.visitor && (req.op === "mode" || req.op === "close" || req.op === "submit" && visitor !== session2.visitor)) throw new Error("seat-unavailable");
     if (session2.room && this.changingRooms.has(session2.room.id) && req.op !== "cancel") throw new Error("busy");
     const threadId = session2.sessionId;
     const backend = this.agent(session2.agent.id).acp;
@@ -139208,7 +139695,7 @@ var HiveHost = class {
         const remote = this.feeds.remoteAgent(host, id7);
         next = { host, agent: { id: remote.id, label: remote.label ?? remote.id }, cwd: cwd2 };
       } else {
-        if (!local && Array.from(this.sessions.values()).filter((s) => s.room).length >= maxRoomMembers) throw new RoomLimit();
+        if (!local && this.occupied() >= maxRoomMembers) throw new RoomLimit();
         const agent = this.agent(id7);
         const prefix = agent.id + "/";
         if (req.session && !req.session.startsWith(prefix)) throw new Error("session-mismatch");
@@ -139246,6 +139733,7 @@ var HiveHost = class {
   }
   close() {
     this.closed = true;
+    this.guests.close();
     this.lifetime.abort();
     for (const session2 of this.sessions.values()) session2.syntheticBypass = false;
     this.deletedRooms.clear();
@@ -139419,7 +139907,14 @@ var HostPluginRuntime = class {
         const dsh = harnessSessionGeneration(this.harnessVersion) === "v3" ? { bridge: harnessRemote, gateway: peerGateway } : void 0;
         const toggle = (enabled) => {
           if (enabled === Boolean(hive)) return;
-          hive = enabled ? new HiveHost(codex, () => this.codex.isAvailable(), cursor3, () => this.acp.availableBackends(), dsh) : void 0;
+          hive = enabled ? new HiveHost(
+            codex,
+            () => this.codex.isAvailable(),
+            cursor3,
+            () => this.acp.availableBackends(),
+            dsh,
+            () => this.codex.hiveWorkspaceRoots(context.connectionId)
+          ) : void 0;
           harnessRemote.setHive(hive);
         };
         this.hivePeers.set(toggle, () => hive);
@@ -140897,20 +141392,20 @@ var QR_POLL_INTERVAL_MS = 2e3;
 var TERMINAL_QR_MARGIN = 4;
 async function runCli(args = process.argv.slice(2), dependencies = {}) {
   const runtime = resolveDependencies(dependencies);
-  const [command, ...rest] = args;
+  const [command2, ...rest] = args;
   try {
-    if (command === "login") return await login(rest, runtime);
-    if (command === "register") return await register(rest, runtime);
-    if (command === "reauthorize") return await reauthorize(rest, runtime);
-    if (command === "status") return await status(rest, runtime);
-    if (command === "logout") return await logout(rest, runtime);
-    if (command === "reset-identity") return await resetIdentity(rest, runtime);
-    if (command === "model-share") return await modelShareCommand(rest, runtime);
-    if (command === "help" || command === "--help" || command === "-h" || command === void 0) {
+    if (command2 === "login") return await login(rest, runtime);
+    if (command2 === "register") return await register(rest, runtime);
+    if (command2 === "reauthorize") return await reauthorize(rest, runtime);
+    if (command2 === "status") return await status(rest, runtime);
+    if (command2 === "logout") return await logout(rest, runtime);
+    if (command2 === "reset-identity") return await resetIdentity(rest, runtime);
+    if (command2 === "model-share") return await modelShareCommand(rest, runtime);
+    if (command2 === "help" || command2 === "--help" || command2 === "-h" || command2 === void 0) {
       write2(runtime.stdout, helpText());
       return 0;
     }
-    throw new CliUsageError(`Unknown command: ${command}`);
+    throw new CliUsageError(`Unknown command: ${command2}`);
   } catch (error62) {
     write2(runtime.stderr, `${cliErrorMessage(error62)}
 `);

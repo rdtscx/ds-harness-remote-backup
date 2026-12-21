@@ -313,7 +313,8 @@ export class HostPluginRuntime {
         const dsh = harnessSessionGeneration(this.harnessVersion) === 'v3' ? { bridge: harnessRemote, gateway: peerGateway } : undefined
         const toggle = (enabled: boolean) => {
           if (enabled === Boolean(hive)) return
-          hive = enabled ? new HiveHost(codex, () => this.codex.isAvailable(), cursor, () => this.acp.availableBackends(), dsh) : undefined
+          hive = enabled ? new HiveHost(codex, () => this.codex.isAvailable(), cursor, () => this.acp.availableBackends(), dsh,
+            () => this.codex.hiveWorkspaceRoots(context.connectionId)) : undefined
           harnessRemote.setHive(hive)
         }
         this.hivePeers.set(toggle, () => hive)

@@ -34,7 +34,7 @@ export interface Guest {
   cwd?: string
 }
 
-const remoteRecord = z.object({
+export const remoteRecord = z.object({
   id: z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/),
   by: roomToSchema,
   at: z.tuple([z.number().int().min(1).max(1e12), roomIdSchema]),
@@ -228,15 +228,18 @@ export class Room {
   }
 
   private put(by: string, body: Record<string, unknown>) {
-    const id = hiveId()
+    const time = ++this.clock
+    const id = time + '.' + this.feeds.id + '.' + hiveId()
     this.feeds.append(this.feeds.id + '/t/' + this.id, {
-      id, by, at: [++this.clock, this.feeds.id], time: Date.now(), ...body,
+      id, by, at: [time, this.feeds.id], time: Date.now(), ...body,
     })
     return id
   }
 
   private change(task: Task, state: Task['state'], who: string, result?: string) {
-    task.rev = this.put(result ? who : 'you', { task: task.id, on: task.rev, change: { state, who, result } })
+    task.rev = this.put(result ? who : 'you', {
+      task: task.id, on: task.rev, change: { state, who, result },
+    })
     task.state = state
   }
 
@@ -361,6 +364,12 @@ export class Room {
     // Another seat may resume the room before cancellation settles.
     for (const pending of this.pending.values()) pending.stopped = true
     this.put('you', { paused: true })
+    for (const id of this.remoteTasks.keys()) {
+      const task = this.tasks.get(id)!
+      task.state = 'open'
+      task.rev = this.put('you', { task: id, on: task.rev, change: { state: 'open', who: null } })
+    }
+    this.remoteTasks.clear()
     await Promise.all(Array.from(this.pending.keys(), member => this.cancel(member.key)))
   }
 }
