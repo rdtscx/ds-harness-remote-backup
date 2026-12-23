@@ -5,6 +5,7 @@ import { invalidateCatalogMetadata, registerAcpBackendId } from '../lib/session-
 import { isAcpManagedBackend } from '../lib/workspace-key'
 import { strings as zhCN } from '../locales/i18n'
 import { isAppActive, resolveAutomaticPreferredTransports } from '../services/network-route'
+import { checkCarrierHealth } from '../services/connection-recovery'
 import { connectionFailure, connectionLog } from '../services/connection-log'
 import { serverSession } from '../services/server-session'
 import { sessionFileStatCache } from '../services/file-stat-cache'
@@ -18,42 +19,10 @@ import type { SessionAccess } from './session-runtime'
 import type { AppState } from './store-state'
 import { disconnected } from './store-state'
 
-/** Connection actions use the store's single connection/session runtime. */
-const RELAY_DOWNGRADE_MS = 10 * 60_000
-
-function clearRelayDowngrade(current: AppState['relayDowngrades'], signature: string): AppState['relayDowngrades'] {
-  if (!current || !(signature in current)) return current
-  const next = { ...current }
-  delete next[signature]
-  return Object.keys(next).length > 0 ? next : undefined
-}
-
-// A relay downgrade is remembered per route signature (the transport table the
-// network resolves to), so a failure learned on cellular cannot suppress LAN
-// negotiation back on Wi-Fi, while one learned on Wi-Fi applies on Wi-Fi. The
-// signature set is tiny (a handful of tables), and expired entries are pruned
-// on write. `learnedTransport` is diagnostic only; it never feeds a decision.
-const recordRelayDowngrade = (
-  current: AppState['relayDowngrades'],
-  routeKey: string,
-  learnedTransport: string,
-): NonNullable<AppState['relayDowngrades']> => {
-  const now = Date.now()
-  const kept = Object.fromEntries(
-    Object.entries(current ?? {}).filter(([, entry]) => entry.until > now),
-  )
-  return { ...kept, [routeKey]: { until: now + RELAY_DOWNGRADE_MS, learnedTransport } }
-}
-// A resumed carrier is either alive (LAN RTT) or was suspended by the OS while
-// the app slept. Keep the round-trip budget short so a dead channel is replaced
-// instead of stalling the reconnect behind two full periodic-probe deadlines.
-const RESUME_HEALTH_TIMEOUT_MS = 2_000
-
 export function createConnectionActions({ get, set, runtime }: SessionAccess): Pick<AppState,
   'connectDevice' | 'reconnect' | 'resumeConnection' | 'refreshConnectionNetworkDetails' | 'disconnect' | 'setOffline'> {
   // A close can invalidate a route while the successful connection is still saving it.
   let resumeSequence = 0
-  let confirmedRoute: { generation: number; signature: string } | undefined
   let gatewayWrite = Promise.resolve()
   const failedGatewayDeletes = new Set<string>()
   function persistGateway(key: string, origin: string | null) {
@@ -98,7 +67,7 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
       // In-memory catalogs belong to one Host; keep them only across its reconnect.
       set(state => ({
         ...(!recovering ? { currentWorkSessionIds: [] } : {}),
-        ...(!sameHost ? { selectedSession: undefined, messages: {}, feedbackBySession: {}, relayDowngrades: undefined } : {}),
+        ...(!sameHost ? { selectedSession: undefined, messages: {}, feedbackBySession: {} } : {}),
         sessionLifecycles: {},
         sessionProjectionSeqs: {},
         harnessTimeline: undefined,
@@ -138,13 +107,6 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         sessionModels: undefined,
         error: undefined,
       }))
-      let routeSignature = ''
-      let relayOnly = false
-      const releaseFailedRelay = () => {
-        if (relayOnly && get().relayDowngrades?.[routeSignature]) {
-          set(state => ({ relayDowngrades: clearRelayDowngrade(state.relayDowngrades, routeSignature) }))
-        }
-      }
       try {
         await runtime.connection.prepareConnection(recovering)
         if (generation !== runtime.connectionGeneration) return false
@@ -154,31 +116,25 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         await gatewayWrite
         const stored = failedGatewayDeletes.has(routeKey) ? null : await loadHostGateway(routeKey).catch(() => null)
         if (generation !== runtime.connectionGeneration) return false
-        const gateway = isGatewayOrigin(config.baseUrl, stored)
-          ? stored : await api.discoverHostGateway(device.deviceId)
+        const gatewayCached = isGatewayOrigin(config.baseUrl, stored)
+        const gateway = gatewayCached ? stored : await api.discoverHostGateway(device.deviceId)
         const preference = get().transportPreference
-        const requestedTransports: readonly PreferredTransport[] = preference === 'turn'
-          ? ['turn', 'relay'] as const
-          : await resolveAutomaticPreferredTransports()
-        // Downgrade memory is scoped to this route's signature: a failure
-        // learned on cellular hits only the cellular key, so it cannot suppress
-        // LAN negotiation after returning to Wi-Fi, while a Wi-Fi-learned
-        // downgrade applies here. Only a successful authenticated handoff
-        // can replace this route before close, never a transient NetInfo event.
-        routeSignature = requestedTransports.join('+')
-        const cooldownUntil = get().relayDowngrades?.[routeSignature]?.until ?? 0
-        const relayOnlyActive = preference === 'auto' && cooldownUntil > Date.now()
-        const forceRelay = (preference === 'auto' && options.forceRelay === true) || preference === 'relay' || relayOnlyActive
-        relayOnly = forceRelay && preference === 'auto'
-        const preferredTransports = forceRelay ? ['relay'] as const : requestedTransports
+        // Only the current recovery attempt may bypass automatic selection.
+        const quickRelay = preference === 'auto' && options.forceRelay === true
+        const forceRelay = preference === 'relay' || quickRelay
+        const preferredTransports: readonly PreferredTransport[] = forceRelay ? ['relay']
+          : preference === 'turn' ? ['turn', 'relay'] : await resolveAutomaticPreferredTransports()
         if (generation !== runtime.connectionGeneration) return false
         connectionLog('route', {
-          generation, lane: gatewayLane(config.baseUrl, gateway), forceRelay,
-          reason: preference === 'relay' ? 'preference' : relayOnlyActive ? 'cooldown'
-            : options.forceRelay ? 'recovery' : preference,
-          cooldownMs: Math.max(0, cooldownUntil - Date.now()), durationMs: Date.now() - startedAt,
-        })
-        set({ connectionStage: 'transport', connectionProbeOrder: initialProbeTransports(preferredTransports) })
+          generation, lane: gatewayLane(config.baseUrl, gateway), gatewayCached, forceRelay,
+          reason: preference === 'relay' ? 'preference' : quickRelay ? 'recovery' : preference,
+          durationMs: Date.now() - startedAt,
+        }, { gateway })
+        set(state => ({
+          connectionStage: 'transport',
+          connectionProbeOrder: initialProbeTransports(preferredTransports),
+          ...(quickRelay ? { connection: { ...state.connection, quickRelay: true } } : {}),
+        }))
         await runtime.connection.connect(
           gateway,
           identity,
@@ -198,21 +154,6 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
             },
             preferredTransports: [...preferredTransports],
             forceRelay,
-            liveTransportUpgrade: !forceRelay && preference === 'auto',
-            canUpgrade: () => generation === runtime.connectionGeneration && get().transportPreference === 'auto'
-              && !get().reauthRequired && isAppActive(),
-            // Start recovery over Relay immediately. Only automatic mode may
-            // try a better leg after the route's cooldown on this same session.
-            ...(forceRelay && preference === 'auto' ? {
-              deferredUpgrade: {
-                after: Math.max(cooldownUntil, Date.now() + 30_000),
-                preferLan: requestedTransports.includes('lan'),
-              },
-            } : {}),
-            onTransportUpgraded: () => {
-              if (generation !== runtime.connectionGeneration) return
-              void get().refreshConnectionNetworkDetails()
-            },
             onFollowInterrupted: matches => {
               const selected = get().selectedSession
               if (generation !== runtime.connectionGeneration || !selected || !matches(selected.sessionId)
@@ -240,10 +181,12 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
             },
             onClose: closeOptions => {
               if (generation !== runtime.connectionGeneration) return
-              const stage = get().connectionStage
-              if (stage === 'transport' || stage === 'secure' || stage === 'loading') releaseFailedRelay()
-              connectionLog('route', { generation, phase: 'closed', stage, transport: closeOptions?.lastTransport,
-                retryable: closeOptions?.retryable !== false, durationMs: Date.now() - startedAt })
+              const { connectionStage: stage, connection, connectionNetworkDetails } = get()
+              const mode = connection.phase === 'connected' ? connection.stats.mode : undefined
+              connectionLog('route', {
+                generation, phase: 'closed', stage, transport: closeOptions?.lastTransport ?? mode,
+                retryable: closeOptions?.retryable !== false, durationMs: Date.now() - startedAt,
+              }, { gateway, relay: mode === 'Relay' ? connectionNetworkDetails?.relay : undefined })
               if (closeOptions?.rediscoverGateway || stage === 'transport' || stage === 'secure') void persistGateway(routeKey, null)
               // Drop local stream handles so reconnect opens a fresh stream.
               void useAttentionStore.getState().detachConnection(generation)
@@ -255,23 +198,12 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
               if (get().connection.phase !== 'disconnected') {
                 ++runtime.connectionGeneration
                 ++runtime.sessionLoadGeneration
-                // An established P2P/LAN/TURN path dropping is the unstable
-                // network case: remember relay-only for a while so recovery
-                // reconnects instantly over the relay instead of re-climbing
-                // LAN -> P2P -> TURN every time.
-                const learnedTransport = closeOptions?.lastTransport
-                if (closeOptions?.retryable !== false && !closeOptions?.rediscoverGateway
-                  && (learnedTransport === 'lan' || learnedTransport === 'p2p' || learnedTransport === 'turn')) {
-                  set(state => ({
-                    relayDowngrades: recordRelayDowngrade(state.relayDowngrades,
-                      confirmedRoute?.generation === generation ? confirmedRoute.signature : routeSignature, learnedTransport),
-                  }))
-                }
+                const lastTransport = closeOptions?.lastTransport
                 set({
                   harnessTimeline: undefined,
                   connection: { phase: 'offline', stats: { mode: 'Disconnected', connected: false }, error: zhCN.runtime.hostClosed,
                     // Only a confirmed data-leg loss may skip gateway jitter.
-                    ...(!learnedTransport || learnedTransport === 'relay' || closeOptions?.rediscoverGateway
+                    ...(!lastTransport || lastTransport === 'relay' || closeOptions?.rediscoverGateway
                       ? { errorCode: 'CONNECTION_FAILED' } : {}),
                     retryable: closeOptions?.retryable !== false },
                   connectionStage: undefined,
@@ -310,9 +242,6 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
         const connectionNetworkDetails = await runtime.connection.getNetworkDetails().catch(() => undefined)
         if (generation !== runtime.connectionGeneration) return false
         const connectedStats = runtime.connection.getStats() ?? { mode: 'Relay', connected: true }
-        // A non-Relay success proves this route works again: drop only this
-        // route's downgrade memory. Other routes keep theirs.
-        const clearedDowngrades = clearRelayDowngrade(get().relayDowngrades, routeSignature)
         set({
           hostDescriptor,
           agentsOnly,
@@ -335,10 +264,10 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
           lastConnectedDeviceId: device.deviceId,
           pendingAutoConnectDeviceId: undefined,
           connection: { phase: 'connected', stats: connectedStats },
-          ...(connectedStats.mode !== 'Relay' && connectedStats.mode !== 'Disconnected' ? { relayDowngrades: clearedDowngrades } : {}),
         })
         runtime.connectionStartedAt = Date.now()
-        connectionLog('route', { generation, phase: 'ready', transport: connectedStats.mode, durationMs: Date.now() - startedAt })
+        connectionLog('route', { generation, phase: 'ready', transport: connectedStats.mode, durationMs: Date.now() - startedAt },
+          { gateway, relay: connectedStats.mode === 'Relay' ? connectionNetworkDetails?.relay : undefined })
         void useAttentionStore.getState().attachConnection({
           hostId: device.deviceId,
           generation,
@@ -370,7 +299,6 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
           generation, phase: 'failed', stage: failedStage, durationMs: Date.now() - startedAt,
           reason: connectionFailure(error), code: errorCode, retryable,
         })
-        releaseFailedRelay()
         if (failedStage === 'transport' || failedStage === 'secure') await persistGateway(routeKey, null)
         if (generation !== runtime.connectionGeneration) return false
         await runtime.connection.close({ preserveRecovery: recovering && !isSessionAuthError(error) })
@@ -485,34 +413,12 @@ export function createConnectionActions({ get, set, runtime }: SessionAccess): P
           // discard the already streamed reply. Reconcile read-only with Host truth.
           void reconcileAcpStream({ get, set, runtime }, selected).catch(() => undefined)
         }
-        if (get().transportPreference === 'auto') {
-          const nextPreferred: readonly string[] = await resolveAutomaticPreferredTransports().catch(() => [])
-          if (!stillCurrent()) return
-          if (nextPreferred.length === 0) return
-          const signature = nextPreferred.join('+')
-          confirmedRoute = { generation, signature }
-          void runtime.connection.promoteTransport({
-            preferLan: nextPreferred.includes('lan'),
-            cooldownUntil: get().relayDowngrades?.[signature]?.until,
-          })
-        }
       }
-      const healthy = await runtime.connection.checkHealth(RESUME_HEALTH_TIMEOUT_MS, { fresh: reason !== 'foreground' }).catch(() => false)
-      if (!stillCurrent()) return
-      if (!healthy) {
-        const retryHealthy = await runtime.connection.checkHealth(RESUME_HEALTH_TIMEOUT_MS, { confirm: true }).catch(() => false)
-        if (!stillCurrent()) return
-        if (!retryHealthy) {
-          report('reconnect', 2)
-          await get().reconnect()
-        } else {
-          report('kept', 2)
-          await restoreHealthySessionState()
-        }
-      } else {
-        report('kept', 1)
-        await restoreHealthySessionState()
-      }
+      const result = await checkCarrierHealth(runtime.connection, stillCurrent, reason !== 'foreground')
+      if (!result || !stillCurrent()) return
+      report(result.healthy ? 'kept' : 'reconnect', result.attempt)
+      if (result.healthy) await restoreHealthySessionState()
+      else await get().reconnect()
     },
 
     async refreshConnectionNetworkDetails() {
