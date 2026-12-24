@@ -18,14 +18,17 @@ const { proxy, transport, storage, authenticate, acp, codex, botDispatch, networ
     sessionList: vi.fn(), sessionCreate: vi.fn(), hostDescribe: vi.fn(), workspaceList: vi.fn(), workspaceArchiveSession: vi.fn(), sessionSelectPermission: vi.fn(), sessionPrompt: vi.fn(), sessionUpdateQueue: vi.fn() },
   transport: { connect: vi.fn(), close: vi.fn(), checkHealth: vi.fn(), getNetworkDetails: vi.fn(), refreshBackends: vi.fn(), hasCodex: vi.fn(), hasCursor: vi.fn(), hasAntigravity: vi.fn(), hasPi: vi.fn(), hasOpencode: vi.fn(), hasClaude: vi.fn(), hasHermes: vi.fn(), hasKimi: vi.fn(), hasCopilot: vi.fn(), requireClaude: vi.fn(), requireHermes: vi.fn(), requireKimi: vi.fn(), requireCopilot: vi.fn(), requireSessionTools: vi.fn(), statsMode: 'Relay' },
   acp: { call: vi.fn(), transferCall: vi.fn(), openStream: vi.fn(), prompt: vi.fn(), sessionModels: vi.fn(), selectModel: vi.fn(), setMode: vi.fn(), selectPermission: vi.fn(), archiveSession: vi.fn(), createSession: vi.fn() },
-  storage: { saveRecentWorkspaces: vi.fn(), loadHostGateway: vi.fn(async (_key: string): Promise<string | null> => null), saveHostGateway: vi.fn(async (_key: string, _origin: string | null) => undefined), saveLastConnectedDeviceId: vi.fn(), loadCodexPermissionPresets: vi.fn(), saveCodexPermissionPreset: vi.fn() },
+  storage: { readLanSuccess: vi.fn(async () => 0), saveLanSuccess: vi.fn(), saveRecentWorkspaces: vi.fn(), loadHostGateway: vi.fn(async (_key: string): Promise<string | null> => null), saveHostGateway: vi.fn(async (_key: string, _origin: string | null) => undefined), saveLastConnectedDeviceId: vi.fn(), loadCodexPermissionPresets: vi.fn(), saveCodexPermissionPreset: vi.fn() },
   codex: { request: vi.fn(), subscribe: vi.fn() },
   authenticate: vi.fn(),
   botDispatch: vi.fn(),
   network: { active: true, preferred: ['relay'] as Array<'lan' | 'p2p' | 'turn' | 'relay'> },
 }))
 vi.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' } }))
-vi.mock('../src/services/network-route', () => ({ isAppActive: () => network.active, resolveAutomaticPreferredTransports: async () => network.preferred }))
+vi.mock('../src/services/network-route', () => ({ isAppActive: () => network.active, resolveAutomaticPreferredTransports: async (onLocal?: () => void) => {
+  if (network.preferred.includes('lan')) onLocal?.()
+  return network.preferred
+} }))
 vi.mock('../src/services/connection', async () => {
   const { BotRemoteClient } = await import('../src/services/bot-catalog')
   return { AndroidRemoteConnection: class {
@@ -920,6 +923,28 @@ describe('session restore state machine', () => {
     }) })), prepareScenario1)
   })
 
+  it('restores released Codex permissions on open and uses the actual Host response before sending', async () => {
+    const selected = { ...session, backend: 'codex' as const, sessionId: 'codex:thread-1', nativeId: 'thread-1' }
+    useAppStore.setState({ config: { baseUrl: 'https://primary.example' } as never, identity: {} as never,
+      selectedSession: selected, sessions: [selected] })
+    transport.hasCodex.mockReturnValue(true)
+    codex.request.mockImplementation(async (method: string) => {
+      if (method === 'thread/read') return { thread: { id: 'thread-1', cwd: '/project', status: { type: 'notLoaded' } } }
+      if (method === 'dsh/sessionHistory') return { header: { id: 'codex:thread-1' }, records: [], hasMore: false,
+        permissionPreset: null, lastConfirmedPermissionPreset: 'danger-full-access' }
+      if (method === 'thread/resume') return { approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' } }
+      if (method === 'model/list') return { data: [] }
+      throw new Error('unexpected request')
+    })
+    codex.subscribe.mockResolvedValue({ streamId: 'restored', close: async () => undefined })
+    expect(await useAppStore.getState().reconnect()).toBe(true)
+    expect(codex.request.mock.calls.filter(([method]) => method === 'thread/resume')).toEqual([
+      ['thread/resume', { threadId: 'thread-1', restoreLastConfirmed: true }, expect.any(AbortSignal)],
+    ])
+    expect(useAppStore.getState().selectedSession?.projections?.values?.permissions).toMatchObject({ currentValue: 'workspace-write' })
+    expect(codex.request.mock.calls.some(([method]) => method === 'turn/start')).toBe(false)
+  })
+
   it('recovers a timed-out CodeX subscription without reconnecting or starting a turn', () =>
     withRecoveryClock(async () => {
       const selected = { ...session, backend: 'codex' as const, sessionId: 'codex:thread-1', nativeId: 'thread-1' }
@@ -999,6 +1024,20 @@ describe('session restore state machine', () => {
     expect(await old).toBe(false)
     expect(useAppStore.getState().selectedSession?.sessionId).toBe('s2')
   })
+  it('consumes a recent LAN hint on Wi-Fi and suppresses renewal after fallback', async () => {
+    network.preferred = ['lan', 'p2p', 'turn', 'relay']
+    transport.statsMode = 'LAN'
+    storage.readLanSuccess.mockResolvedValueOnce(Date.now())
+    transport.getNetworkDetails.mockResolvedValueOnce({ fastLan: 'miss' })
+    useAppStore.setState({
+      config: { baseUrl: 'https://example.invalid' } as never, identity: {} as never, transportPreference: 'auto',
+    })
+    expect(await useAppStore.getState().connectDevice({ deviceId: 'host' } as never)).toBe(true)
+    expect(transport.connect.mock.calls[0]![5].fastLan).toBe(true)
+    expect(storage.saveLanSuccess).toHaveBeenCalledWith(expect.any(String), false)
+    expect(storage.saveLanSuccess).not.toHaveBeenCalledWith(expect.any(String), true)
+  })
+
   it('selects the current network on every manual dial after a data channel closes', async () => {
     const wifi: typeof network.preferred = ['lan', 'p2p', 'turn', 'relay']
     const cellular: typeof network.preferred = ['p2p', 'turn', 'relay']
@@ -1017,6 +1056,7 @@ describe('session restore state machine', () => {
       expect(await useAppStore.getState().connectDevice(device)).toBe(true)
       const first = transport.connect.mock.calls[0]![5]
       expect(first.preferredTransports).toEqual(row.from)
+      expect(storage.readLanSuccess).toHaveBeenCalledTimes(row.from === wifi ? 1 : 0)
       first.onClose({ retryable: true, lastTransport: row.lost })
       network.preferred = row.to
       expect(await useAppStore.getState().connectDevice(device)).toBe(true)
