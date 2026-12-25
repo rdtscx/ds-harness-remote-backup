@@ -369,6 +369,7 @@ Content-Type: application/json
 
 - Host 与 Client 的 `owner_account` 必须非空且完全一致。
 - 普通账号注册不接受匿名 Client。独立扫码设备配对使用另一组受密钥证明保护的接口及显式关系，见[配对协议](device-pairing-v1.md)，不绕过本节连接授权。
+- `GET /api/v1/device-directory` 返回完整的 `items`（含 Host 详情、公钥、在线状态与最后在线时间）和 `unavailableDeviceIds`（授权暂停，保留本地公钥但不可连接）。Client 继续核对本地公钥，仅在旧 Server 明确不支持该接口时回退至设备列表和逐台详情。目录请求失败时保留现有目录和信任记录。
 - `GET /api/v1/devices` 只返回当前 Client 通过同账号授权边可访问的 Host。
   自部署 Server 一次返回全部可见 Host 和 `nextCursor: null`。对支持分页的 Server，新客户端使用 `?limit=50` 启用分页（1–100），后续传回不透明的 `cursor`，
   直到 `nextCursor=null`。只传 cursor 时 limit 默认 50。分页按不可变 deviceId
@@ -914,6 +915,19 @@ Host `HostAttentionTracker`，保持多端收件箱与盲信号一致。
 调用端在结果未知时不得盲目重发官方 Harness mutation。rc.2 内层 `rpcId` 保持 Harness 的
 原生关联语义；alpha 保持官方 Gateway 的 `{ ok, value|error }` envelope；外层 request id
 只关联隧道 response/error。
+
+### 第三方插件流（plugin.stream.v1）
+
+Host 通过 `harness.transport.describe` 声明可选能力 `plugin.stream.v1`。没有该能力时 Client 禁止尝试打开。使用现有认证 Noise 连接和独立的 `plugin.stream` RPC，响应为 `{ id }`。所有请求严格校验字段，id 为每条连接内一次性 UUID。
+
+| 方向 | 操作 | 语义 |
+| --- | --- | --- |
+| Client → Host | `{op:"open", id, deviceId, packageName, endpoint}` | deviceId 必须等于本机 Host，包名及精确端点须匹配活动注册和本机授权 |
+| Client → Host | `{op:"data", id, seq, bytes}` | Host 插件读取后才返回 RPC 成功 |
+| Host → Client | `plugin.stream.frame` 事件携带 `{op:"data", id, seq, bytes}` | Client 读取后发送 `{op:"ack", id, seq}` RPC |
+| 双向 | `{op:"close", id}` | Client 走 RPC，Host 走同名帧事件，关闭幂等 |
+
+两个方向独立从 seq 0 连续递增，每方向窗口一帧，bytes 为 1–24576 字节的规范 Base64。单帧等待消费最多 30 秒。每条连接最多 16 条活动流，累计最多打开 65536 个不同 ID。重复、乱序或超时终止对应传输，不续传、不重放。权限仅绑定已认证连接上的授权设备和插件处理函数，绝不解析为地址、端口、通用 Typert 调用或 transfer。旧 Client 不使用新能力，既有方法与事件保持原义。
 
 ### 16.4 plugin.route.call
 
