@@ -1,5 +1,6 @@
+import { agentShareRouter } from './agent-share.js'
 import { PluginStreamPeer } from './plugin-stream.js'
-import { ACP_FORK_MESSAGE_CAPABILITY, ACP_SESSION_TOOLS_CAPABILITY, MEMBER_RELAY_UPLOAD_CAPABILITY, REMOTE_SESSION_LIST_ARCHIVE_FILTER_CAPABILITY } from '@ds-harness-remote/protocol'
+import { ACP_FORK_MESSAGE_CAPABILITY, ACP_SESSION_TOOLS_CAPABILITY, MEMBER_RELAY_UPLOAD_CAPABILITY, REMOTE_SESSION_LIST_ARCHIVE_FILTER_CAPABILITY, workspaceUploadRelayMaxCapability } from '@ds-harness-remote/protocol'
 import { DshWebLanPeer } from './dsh-web-lan.js'
 import { DshWebPeer, type DshWebRuntime } from './dsh-web-host.js'
 import { HostAttentionTracker } from './attention-tracker.js'
@@ -93,6 +94,16 @@ export interface HostRemoteStatus {
 const CODEX_STARTUP_GRACE_MS = 1_500
 
 export class HostPluginRuntime {
+  createAgentShareInvite(signal?: AbortSignal) {
+    if (this.closed || !this.serverApi) throw new Error('Host unavailable')
+    return this.serverApi.createAgentShareInvite(signal)
+  }
+
+  createdAgentShares(signal?: AbortSignal) {
+    if (this.closed || !this.serverApi) throw new Error('Host unavailable')
+    return this.serverApi.agentShares(signal)
+  }
+
   registerPluginStream(ctx: import('@deepseek-ai/cordis').Context, endpoint: string, handler: import('../public.js').PluginStreamHandler) {
     if (!this.rpcCatalog) throw new Error('Plugin streams unavailable')
     return this.rpcCatalog.register(ctx, endpoint, handler)
@@ -257,6 +268,13 @@ export class HostPluginRuntime {
     })
     const sessionTransfer = transferServices && new SessionTransferHost(transferServices, () => this.sessionListCache?.invalidate())
     this.connections = new ConnectionController(this.identities, (context, send) => {
+      if (context.share) {
+        return agentShareRouter(context.share, this.rpcCatalog && this.identity
+          ? new PluginStreamPeer(this.rpcCatalog, () => this.remoteRpcAllowlist,
+            this.identity.deviceId, context.peerDeviceId, frame => send(createEvent('plugin.stream.frame', frame)),
+            context.share.valid)
+          : undefined)
+      }
       let hive: HiveHost | undefined
       const codex = this.codex.createPeer(context, attachEncodedPublish(
         async (event, data) => {
@@ -311,7 +329,7 @@ export class HostPluginRuntime {
             this.attention.createHarnessBridgeObserver(),
             this.sessionListCache,
             this.turnDiff,
-            { mode: context.transportMode, member: context.memberRelayUpload },
+            { mode: context.transportMode, member: context.memberRelayUpload, maxUploadBytes: context.maxUploadBytes },
             this.readArchivedSessionIds,
             undefined,
             () => this.remoteRpcAllowlist,
@@ -361,7 +379,7 @@ export class HostPluginRuntime {
           threadId => this.codex.resolveThreadWorkspace(context.connectionId, threadId),
           (sessionId, signal) => this.acp.resolveUploadWorkspace(context.connectionId, sessionId, signal),
           lookupHarnessSessionRoot,
-        ), undefined, context.transportMode, Date.now, this.uploadBudget, context.memberRelayUpload)
+        ), undefined, context.transportMode, Date.now, this.uploadBudget, context.memberRelayUpload, context.maxUploadBytes)
       const workspaceGit = new WorkspaceGitHost(resolveSessionWorkspaceRoot(
         peerGateway,
         () => harnessSessionGeneration(this.harnessVersion) === 'v3',
@@ -379,7 +397,7 @@ export class HostPluginRuntime {
         this.logger,
         undefined,
         harnessRemote,
-        () => this.transportCapabilities(peerGateway, context.memberRelayUpload?.()),
+        () => this.transportCapabilities(peerGateway, context.memberRelayUpload?.(), context.maxUploadBytes?.()),
         codex,
         cursor,
         // Handles and their lifetime belong to this connection; only policy is shared.
@@ -913,7 +931,7 @@ export class HostPluginRuntime {
     // Protocol support is stable during background warmup; workspaceTypes reports readiness.
     if (this.acp.enabledBackends().length > 0) {
       capabilities.push('agent.acp.v1', 'agent.acp.transfer.v1', 'agent.acp.workspace-files.v1', 'agent.acp.history.page.v1', ACP_SESSION_TOOLS_CAPABILITY)
-      if (this.acp.enabledBackends().includes('opencode')) capabilities.push('agent.acp.opencode.archive.v1')
+      if (this.acp.supportsOpencodeArchive()) capabilities.push('agent.acp.opencode.archive.v1')
       if (this.terminalEnabled) capabilities.push('agent.acp.terminal.v1')
       if (this.acp.enabledBackends().includes('antigravity')) capabilities.push('agent.acp.antigravity.models.v1', 'agent.acp.antigravity.model-load.v1', ACP_FORK_MESSAGE_CAPABILITY)
       for (const backend of this.acp.enabledBackends()) {
@@ -923,9 +941,11 @@ export class HostPluginRuntime {
     return capabilities
   }
 
-  private async transportCapabilities(gateway?: LocalTypertGateway, memberRelayUpload = false): Promise<string[]> {
+  private async transportCapabilities(gateway?: LocalTypertGateway, memberRelayUpload = false, maxUploadBytes?: number): Promise<string[]> {
     const capabilities = this.hostCapabilities()
     if (memberRelayUpload) capabilities.push(MEMBER_RELAY_UPLOAD_CAPABILITY)
+    const relayMax = maxUploadBytes === undefined ? undefined : workspaceUploadRelayMaxCapability(maxUploadBytes)
+    if (relayMax !== undefined) capabilities.push(relayMax)
     if (gateway?.supportsCarrier !== true) return capabilities
     let result: Awaited<ReturnType<LocalTypertGateway['dispatch']>>
     try {

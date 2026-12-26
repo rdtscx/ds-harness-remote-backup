@@ -3,7 +3,7 @@ import { isNonRetryableControlError } from './control-result.js'
 import { mountAccountEntry } from './account-entry.js'
 import { watchFooterLane, type FooterForm } from './footer-lane.js'
 import { createHostPairingPanel } from './pairing.js'
-import { handleLoginTabKeyDown, loginLoading, loginQr } from './login.js'
+import { handleLoginTabKeyDown, loginLoading, loginQr, orderedQrProviders, qrLoginTabs } from './login.js'
 import { createServerNotice } from './server-notice.js'
 import { renderBodyPortal } from './portal.js'
 import QRCode from 'qrcode'
@@ -426,12 +426,12 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
         if (!active || run !== providerRequestRun.current) return
         const pairingSupported = items.some(item => item.devicePairing === true)
         setPairingServerUrl(pairingSupported ? status?.serverUrl : undefined)
-        const available = items.filter(item => item.qrStartUrl != null)
+        const available = orderedQrProviders(items, props.preferredQrProvider)
         setOAuthProviders(available)
         setLoginMethod(current => {
           if (loginMethodManuallySelected.current && (current === 'password' || current === 'device_pairing' && pairingSupported
             || available.some(item => `oauth:${item.id}` === current))) return current
-          const preferred = available.find(item => item.id === props.preferredQrProvider) ?? available[0]
+          const preferred = available[0]
           return preferred === undefined ? 'password' : `oauth:${preferred.id}`
         })
       }).catch(() => {
@@ -540,8 +540,6 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
       setError(undefined)
     }
 
-    const orderedQrProviders = [...oauthProviders].sort((a, b) =>
-      Number(b.id === props.preferredQrProvider) - Number(a.id === props.preferredQrProvider))
     const selectedProvider = oauthProviders.find(item => `oauth:${item.id}` === loginMethod)
     const scanLabel = t('scanWithProvider', { provider: selectedProvider?.displayName ?? '' })
     const passwordVisible = !savingServer && !serverDirty && loginMethod === 'password' && (
@@ -549,14 +547,14 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
     )
     const pairingTabAvailable = pairingAvailable && status?.hostAuthorizationAvailable === true
     const singlePasswordOnly = !providersLoading && !pairingTabAvailable && oauthProviders.length === 0
+    const qrTabs = qrLoginTabs(oauthProviders, pairingTabAvailable)
     const loginTabs = [
-      ...(pairingTabAvailable
-        ? [{ id: 'dsh-remote-pairing-tab', disabled: busy || savingServer, select: () => selectLoginMethod('device_pairing') }]
-        : []),
-      ...orderedQrProviders.map(provider => ({
-        id: `dsh-remote-oauth:${provider.id}-tab`, disabled: busy,
-        select: () => selectLoginMethod(`oauth:${provider.id}`),
-      })),
+      ...qrTabs.map(provider => provider === 'device_pairing'
+        ? { id: 'dsh-remote-pairing-tab', disabled: busy || savingServer, select: () => selectLoginMethod('device_pairing') }
+        : {
+          id: `dsh-remote-oauth:${provider.id}-tab`, disabled: busy,
+          select: () => selectLoginMethod(`oauth:${provider.id}`),
+        }),
       ...(providersLoading ? [] : [{
         id: 'dsh-remote-password-tab', disabled: busy || savingServer || serverDirty,
         select: () => selectLoginMethod('password'),
@@ -1673,19 +1671,16 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
                 React.createElement('a', {
                   href: 'https://github.com/liguobao/ds-harness-remote',
                   target: '_blank', rel: 'noopener noreferrer',
-                },
-                  React.createElement('strong', { className: 'dshRemoteLoginTitle' }, t('signInClient')),
-                  React.createElement('span', null, t('signInClientDescription')))),
+                }, t('signInClient'))),
               (providersLoading && !pairingTabAvailable) || singlePasswordOnly ? null : React.createElement('div', { className: 'dshRemoteLoginTabs', role: 'tablist' },
-                pairingTabAvailable ? React.createElement('button', {
-                  type: 'button', role: 'tab', id: 'dsh-remote-pairing-tab',
+                ...qrTabs.map(provider => provider === 'device_pairing' ? React.createElement('button', {
+                  key: 'device_pairing', type: 'button', role: 'tab', id: 'dsh-remote-pairing-tab',
                   'aria-selected': loginMethod === 'device_pairing', 'aria-controls': 'dsh-remote-pairing-panel',
                   tabIndex: activeLoginTabId === 'dsh-remote-pairing-tab' ? 0 : -1,
                   className: loginMethod === 'device_pairing' ? 'isActive' : '', disabled: busy || savingServer,
                   onKeyDown: onLoginTabKeyDown,
                   onClick: () => selectLoginMethod('device_pairing'),
-                }, t('pairingLoginTab')) : null,
-                ...orderedQrProviders.map(qrLoginTab),
+                }, t('pairingLoginTab')) : qrLoginTab(provider)),
                 providersLoading ? null : React.createElement('button', {
                   type: 'button', role: 'tab', id: 'dsh-remote-password-tab',
                   'aria-selected': passwordVisible, 'aria-controls': 'dsh-remote-password-panel',
@@ -1694,7 +1689,7 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
                   onKeyDown: onLoginTabKeyDown,
                   onClick: () => selectLoginMethod('password'),
                 }, t('accountPasswordLogin'))),
-              React.createElement('div', { className: 'dshRemoteLoginContent' },
+              React.createElement('div', { key: loginMethod, className: 'dshRemoteLoginContent' },
                 qrFailed && selectedProvider !== undefined && !serverDirty && !savingServer ? null : alert,
               savingServer ? loginLoading(React, t('saving'))
                 : serverDirty && loginMethod !== 'device_pairing' ? React.createElement('p', { role: 'status' }, t('saveServerBeforeLogin'))
@@ -1767,7 +1762,7 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
                     onSubmit: (event: Event) => { event.preventDefault(); void saveLoginServer() },
                   },
                     React.createElement('input', {
-                      id: 'dsh-remote-login-server', type: 'url', required: true,
+                      id: 'dsh-remote-login-server', type: 'url', required: true, autoFocus: true,
                       'aria-label': t('serverUrl'), value: loginServerUrl,
                       disabled: busy || savingServer, autoComplete: 'url',
                       placeholder: t('serverUrl'), onChange: (event: Event) => {
@@ -1775,20 +1770,21 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
                         setLoginServerUrl((event.target as HTMLInputElement).value)
                       },
                     }),
-                    React.createElement('button', {
-                      type: 'submit', disabled: busy || savingServer || loginServerUrl.trim() === '',
-                    }, t(savingServer ? 'saving' : 'save')),
-                    React.createElement('button', {
-                      type: 'button', disabled: busy || savingServer,
-                      onClick: () => { resetLoginFlow(); setLoginServerUrl(hostedServerUrl); void saveLoginServer(hostedServerUrl) },
-                    }, t('restoreDefaultServiceAddress')),
-                    React.createElement('button', {
-                      type: 'button', disabled: busy || savingServer,
-                      onClick: () => {
-                        setLoginServerUrl(status?.serverUrl ?? hostedServerUrl)
-                        setEditingServer(false)
-                      },
-                    }, t('cancelServiceAddressEdit')))
+                    React.createElement('div', { className: 'dshRemoteLoginServerActions' },
+                      React.createElement('button', {
+                        type: 'submit', disabled: busy || savingServer || loginServerUrl.trim() === '',
+                      }, t(savingServer ? 'saving' : 'save')),
+                      React.createElement('button', {
+                        type: 'button', disabled: busy || savingServer,
+                        onClick: () => {
+                          setLoginServerUrl(status?.serverUrl ?? hostedServerUrl)
+                          setEditingServer(false)
+                        },
+                      }, t('cancelServiceAddressEdit')),
+                      React.createElement('button', {
+                        type: 'button', disabled: busy || savingServer,
+                        onClick: () => { resetLoginFlow(); setLoginServerUrl(hostedServerUrl); void saveLoginServer(hostedServerUrl) },
+                      }, t('restoreDefaultServiceAddress'))))
                   : React.createElement(React.Fragment, null,
                     React.createElement('a', {
                       href: status?.serverUrl ?? loginServerUrl, title: status?.serverUrl ?? loginServerUrl, target: '_blank', rel: 'noreferrer',

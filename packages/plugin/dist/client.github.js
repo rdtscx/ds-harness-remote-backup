@@ -1680,6 +1680,12 @@ Minimum version required to store current data is: ` + bestVersion + `.
   var CONTROL_RPC_PREFIX = "/ds-harness-remote", STATUS_STREAM_ENDPOINT = "status.events";
   var STATUS_STREAM_PATH = `${CONTROL_RPC_PREFIX}/${STATUS_STREAM_ENDPOINT}`;
 
+  // packages/protocol/dist/format.js
+  init_page_globals();
+  function formatWorkspaceUploadBytes(bytes) {
+    return !Number.isFinite(bytes) || bytes <= 0 ? "0 B" : bytes >= 1024 ** 3 ? `${(bytes / 1073741824).toFixed(2).replace(/\.?0+$/, "")} GiB` : bytes >= 1024 ** 2 ? `${(bytes / 1048576).toFixed(2).replace(/\.?0+$/, "")} MiB` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1).replace(/\.?0+$/, "")} KiB` : `${Math.floor(bytes)} B`;
+  }
+
   // packages/plugin/src/remote-upload-client.ts
   var REMOTE_UPLOAD_MAX_BYTES = 192 * 1024 * 1024;
   function installRemoteUploadCarrier(service, feed, original, baseUrl, t) {
@@ -1715,7 +1721,7 @@ Minimum version required to store current data is: ` + bestVersion + `.
       if (envelope.type !== "server-response" || envelope.rpcId !== rpcId || envelope.result?.ok !== !0) {
         let details = envelope.result?.error?.details, bytes = details?.uploadLimitBytes;
         if (t && envelope.rpcId === rpcId && typeof bytes == "number" && Number.isSafeInteger(bytes) && bytes > 0) {
-          let size = bytes === 1073741824 ? "1 GiB" : `${bytes / 1048576} MiB`;
+          let size = formatWorkspaceUploadBytes(bytes);
           throw new Error2(t(details?.relay ? "relayUploadTooLarge" : "uploadTooLarge", { size }));
         }
         throw new Error2(envelope.result?.error?.message ?? "Remote upload requires an updated Host plugin.");
@@ -1794,7 +1800,7 @@ Minimum version required to store current data is: ` + bestVersion + `.
     saveServerBeforeLogin: "Save the Server address before continuing sign-in or pairing.",
     pairingLoginTab: "DSH Go",
     pairingTitle: "Pair with DSH Go",
-    pairingHint: `Click below to generate a pairing QR code, then scan it in DSH Go.
+    pairingHint: `Click to generate a pairing QR code, then scan it in DSH Go.
 This Host accepts connections only; use another sign-in method to control other devices.`,
     pairingHostOnly: "New Hosts accept connections only. Pairing does not enable control of other devices.",
     pairingHostOnlyDetail: "DSH Go QR pairing supports one device at a time and accepts connections only. To switch devices or control other Hosts, sign out below and pair again or use account sign-in.",
@@ -2175,8 +2181,7 @@ If a code was sent, recover the original submission without changing it.`,
     candidateRelay: "TURN address \xB7 relay",
     openLocalWorkspaces: "Open local workspaces",
     clientSignInHint: "Sign in to this Server to list your remote Hosts.",
-    signInClient: "DS Harness Remote:",
-    signInClientDescription: "Connect once. Available anytime.",
+    signInClient: "DS Harness Remote: Connect once. Available anytime.",
     startSignIn: "Start sign-in",
     allowControlCurrentDevice: "Allow control of this device",
     allowControlDevice: "Allow control of this device",
@@ -2314,7 +2319,7 @@ If a code was sent, recover the original submission without changing it.`,
     saveServerBeforeLogin: "\u8BF7\u5148\u4FDD\u5B58\u670D\u52A1\u5668\u5730\u5740\uFF0C\u518D\u7EE7\u7EED\u767B\u5F55\u6216\u914D\u5BF9\u3002",
     pairingLoginTab: "DSH Go",
     pairingTitle: "\u4E0E DSH Go \u914D\u5BF9",
-    pairingHint: `\u70B9\u51FB\u4E0B\u65B9\u751F\u6210\u914D\u5BF9\u4E8C\u7EF4\u7801\uFF0C\u518D\u7528 DSH Go \u626B\u7801\u5E76\u786E\u8BA4\u3002
+    pairingHint: `\u70B9\u51FB\u751F\u6210\u914D\u5BF9\u4E8C\u7EF4\u7801\uFF0C\u518D\u7528 DSH Go \u626B\u7801\u5E76\u786E\u8BA4\u3002
 \u5F53\u524D\u4E3B\u673A\u4EC5\u88AB\u63A7\uFF0C\u5982\u9700\u63A7\u5236\u5176\u4ED6\u8BBE\u5907\u8BF7\u4F7F\u7528\u5176\u4ED6\u767B\u5F55\u65B9\u5F0F\u3002`,
     pairingHostOnly: "\u6B64\u6388\u6743\u4E3B\u673A\u53EA\u5141\u8BB8\u88AB\u63A7\uFF0C\u65E0\u6CD5\u63A7\u5236\u5176\u4ED6\u8BBE\u5907\u3002",
     pairingHostOnlyDetail: "DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\uFF0C\u5F53\u524D\u4E3B\u673A\u4EC5\u63A5\u53D7\u5DF2\u914D\u5BF9\u624B\u673A\u63A5\u5165\u3002\u5982\u9700\u66F4\u6362\u8BBE\u5907\u6216\u63A7\u5236\u5176\u4ED6\u4E3B\u673A\uFF0C\u8BF7\u70B9\u51FB\u53F3\u4E0B\u89D2\u300C\u9000\u51FA\u8D26\u53F7\u300D\u540E\u91CD\u65B0\u914D\u5BF9\u6216\u6539\u7528\u6388\u6743\u767B\u5F55\u3002",
@@ -2695,8 +2700,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     candidateRelay: "TURN \u5730\u5740 \xB7 relay",
     openLocalWorkspaces: "\u6253\u5F00\u672C\u5730\u5DE5\u4F5C\u533A",
     clientSignInHint: "\u767B\u5F55 Server \u540E\u5373\u53EF\u67E5\u770B\u81EA\u5DF1\u7684\u8FDC\u7AEF\u4E3B\u673A\u3002",
-    signInClient: "DS Harness Remote\uFF1A",
-    signInClientDescription: "\u4E00\u6B21\u8FDE\u63A5\uFF0C\u968F\u65F6\u53EF\u7528\u3002",
+    signInClient: "DS Harness Remote\uFF1A\u4E00\u6B21\u8FDE\u63A5\uFF0C\u968F\u65F6\u53EF\u7528\u3002",
     startSignIn: "\u5F00\u59CB\u767B\u5F55",
     allowControlCurrentDevice: "\u5141\u8BB8\u63A7\u5236\u672C\u673A",
     allowControlDevice: "\u5141\u8BB8\u63A7\u5236\u672C\u673A",
@@ -2834,7 +2838,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     saveServerBeforeLogin: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0435 \u0430\u0434\u0440\u0435\u0441 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u043F\u0440\u0435\u0436\u0434\u0435 \u0447\u0435\u043C \u043F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C \u0432\u0445\u043E\u0434 \u0438\u043B\u0438 \u0441\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435.",
     pairingLoginTab: "DSH Go",
     pairingTitle: "\u0421\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435 \u0441 DSH Go",
-    pairingHint: `\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u043A\u043D\u043E\u043F\u043A\u0443 \u043D\u0438\u0436\u0435, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0437\u0434\u0430\u0442\u044C QR-\u043A\u043E\u0434 \u0441\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u044F, \u0437\u0430\u0442\u0435\u043C \u043E\u0442\u0441\u043A\u0430\u043D\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0433\u043E \u0432 DSH Go.
+    pairingHint: `\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u043A\u043D\u043E\u043F\u043A\u0443, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0437\u0434\u0430\u0442\u044C QR-\u043A\u043E\u0434 \u0441\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u044F, \u0437\u0430\u0442\u0435\u043C \u043E\u0442\u0441\u043A\u0430\u043D\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0433\u043E \u0432 DSH Go.
 \u042D\u0442\u043E\u0442 \u0445\u043E\u0441\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u0435\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F; \u0434\u043B\u044F \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044F \u0434\u0440\u0443\u0433\u0438\u043C\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u043C\u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0441\u043F\u043E\u0441\u043E\u0431 \u0432\u0445\u043E\u0434\u0430.`,
     pairingHostOnly: "\u041D\u043E\u0432\u044B\u0435 \u0445\u043E\u0441\u0442\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u044E\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F. \u0421\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0443\u043F\u0440\u0430\u0432\u043B\u044F\u0442\u044C \u0434\u0440\u0443\u0433\u0438\u043C\u0438 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u043C\u0438.",
     pairingHostOnlyDetail: "\u0421\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435 \u043F\u043E QR-\u043A\u043E\u0434\u0443 DSH Go \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0434\u043D\u043E \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E \u0438 \u043F\u0440\u0438\u043D\u0438\u043C\u0430\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u0445\u043E\u0434\u044F\u0449\u0438\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F. \u0427\u0442\u043E\u0431\u044B \u0441\u043C\u0435\u043D\u0438\u0442\u044C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E \u0438\u043B\u0438 \u0443\u043F\u0440\u0430\u0432\u043B\u044F\u0442\u044C \u0434\u0440\u0443\u0433\u0438\u043C\u0438 \u0445\u043E\u0441\u0442\u0430\u043C\u0438, \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0412\u044B\u0439\u0442\u0438\xBB \u043D\u0438\u0436\u0435 \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0441\u043E\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435 \u0438\u043B\u0438 \u0432\u043E\u0439\u0434\u0438\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u0430\u043A\u043A\u0430\u0443\u043D\u0442.",
@@ -3215,8 +3219,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     candidateRelay: "\u0410\u0434\u0440\u0435\u0441 TURN \xB7 relay",
     openLocalWorkspaces: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u0440\u0430\u0431\u043E\u0447\u0438\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u0438",
     clientSignInHint: "\u0412\u043E\u0439\u0434\u0438\u0442\u0435 \u043D\u0430 \u044D\u0442\u043E\u0442 \u0441\u0435\u0440\u0432\u0435\u0440, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0441\u043F\u0438\u0441\u043E\u043A \u0441\u0432\u043E\u0438\u0445 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0445 \u0445\u043E\u0441\u0442\u043E\u0432.",
-    signInClient: "DS Harness Remote:",
-    signInClientDescription: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435\u0441\u044C \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u2014 \u0434\u043E\u0441\u0442\u0443\u043F \u0432 \u043B\u044E\u0431\u043E\u0435 \u0432\u0440\u0435\u043C\u044F.",
+    signInClient: "DS Harness Remote: \u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0435\u0441\u044C \u043E\u0434\u0438\u043D \u0440\u0430\u0437 \u2014 \u0434\u043E\u0441\u0442\u0443\u043F \u0432 \u043B\u044E\u0431\u043E\u0435 \u0432\u0440\u0435\u043C\u044F.",
     startSignIn: "\u041D\u0430\u0447\u0430\u0442\u044C \u0432\u0445\u043E\u0434",
     allowControlCurrentDevice: "\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u044D\u0442\u0438\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E\u043C",
     allowControlDevice: "\u0420\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u044C \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u044D\u0442\u0438\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u043E\u043C",
@@ -3354,7 +3357,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     saveServerBeforeLogin: "\u0417\u0431\u0435\u0440\u0435\u0436\u0456\u0442\u044C \u0430\u0434\u0440\u0435\u0441\u0443 \u0441\u0435\u0440\u0432\u0435\u0440\u0430, \u043F\u0435\u0440\u0448 \u043D\u0456\u0436 \u043F\u0440\u043E\u0434\u043E\u0432\u0436\u0438\u0442\u0438 \u0432\u0445\u0456\u0434 \u0430\u0431\u043E \u0441\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F.",
     pairingLoginTab: "DSH Go",
     pairingTitle: "\u0421\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F \u0437 DSH Go",
-    pairingHint: `\u041D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \u043A\u043D\u043E\u043F\u043A\u0443 \u043D\u0438\u0436\u0447\u0435, \u0449\u043E\u0431 \u0437\u0433\u0435\u043D\u0435\u0440\u0443\u0432\u0430\u0442\u0438 QR-\u043A\u043E\u0434 \u0441\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F, \u0430 \u043F\u043E\u0442\u0456\u043C \u0432\u0456\u0434\u0441\u043A\u0430\u043D\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u0432 DSH Go.
+    pairingHint: `\u041D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \u043A\u043D\u043E\u043F\u043A\u0443, \u0449\u043E\u0431 \u0437\u0433\u0435\u043D\u0435\u0440\u0443\u0432\u0430\u0442\u0438 QR-\u043A\u043E\u0434 \u0441\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F, \u0430 \u043F\u043E\u0442\u0456\u043C \u0432\u0456\u0434\u0441\u043A\u0430\u043D\u0443\u0439\u0442\u0435 \u0439\u043E\u0433\u043E \u0432 DSH Go.
 \u0426\u0435\u0439 \u0445\u043E\u0441\u0442 \u043B\u0438\u0448\u0435 \u043F\u0440\u0438\u0439\u043C\u0430\u0454 \u0437\u02BC\u0454\u0434\u043D\u0430\u043D\u043D\u044F; \u0449\u043E\u0431 \u043A\u0435\u0440\u0443\u0432\u0430\u0442\u0438 \u0456\u043D\u0448\u0438\u043C\u0438 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u044F\u043C\u0438, \u0441\u043A\u043E\u0440\u0438\u0441\u0442\u0430\u0439\u0442\u0435\u0441\u044F \u0456\u043D\u0448\u0438\u043C \u0441\u043F\u043E\u0441\u043E\u0431\u043E\u043C \u0432\u0445\u043E\u0434\u0443.`,
     pairingHostOnly: "\u041D\u043E\u0432\u0456 \u0445\u043E\u0441\u0442\u0438 \u043B\u0438\u0448\u0435 \u043F\u0440\u0438\u0439\u043C\u0430\u044E\u0442\u044C \u0437\u02BC\u0454\u0434\u043D\u0430\u043D\u043D\u044F. \u0421\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F \u043D\u0435 \u0434\u0430\u0454 \u0437\u043C\u043E\u0433\u0438 \u043A\u0435\u0440\u0443\u0432\u0430\u0442\u0438 \u0456\u043D\u0448\u0438\u043C\u0438 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u044F\u043C\u0438.",
     pairingHostOnlyDetail: "\u0421\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F \u0437\u0430 QR-\u043A\u043E\u0434\u043E\u043C DSH Go \u043F\u0456\u0434\u0442\u0440\u0438\u043C\u0443\u0454 \u043B\u0438\u0448\u0435 \u043E\u0434\u0438\u043D \u043F\u0440\u0438\u0441\u0442\u0440\u0456\u0439 \u0456 \u043F\u0440\u0438\u0439\u043C\u0430\u0454 \u043B\u0438\u0448\u0435 \u0432\u0445\u0456\u0434\u043D\u0456 \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F. \u0429\u043E\u0431 \u0437\u043C\u0456\u043D\u0438\u0442\u0438 \u043F\u0440\u0438\u0441\u0442\u0440\u0456\u0439 \u0430\u0431\u043E \u043A\u0435\u0440\u0443\u0432\u0430\u0442\u0438 \u0456\u043D\u0448\u0438\u043C\u0438 \u0445\u043E\u0441\u0442\u0430\u043C\u0438, \u043D\u0430\u0442\u0438\u0441\u043D\u0456\u0442\u044C \xAB\u0412\u0438\u0439\u0442\u0438\xBB \u043D\u0438\u0436\u0447\u0435 \u0442\u0430 \u043F\u043E\u0432\u0442\u043E\u0440\u0456\u0442\u044C \u0441\u043F\u0430\u0440\u044E\u0432\u0430\u043D\u043D\u044F \u0430\u0431\u043E \u0443\u0432\u0456\u0439\u0434\u0456\u0442\u044C \u0447\u0435\u0440\u0435\u0437 \u043E\u0431\u043B\u0456\u043A\u043E\u0432\u0438\u0439 \u0437\u0430\u043F\u0438\u0441.",
@@ -3735,8 +3738,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     candidateRelay: "\u0410\u0434\u0440\u0435\u0441\u0430 TURN \xB7 relay",
     openLocalWorkspaces: "\u0412\u0456\u0434\u043A\u0440\u0438\u0442\u0438 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0456 \u0440\u043E\u0431\u043E\u0447\u0456 \u043F\u0440\u043E\u0441\u0442\u043E\u0440\u0438",
     clientSignInHint: "\u0423\u0432\u0456\u0439\u0434\u0456\u0442\u044C \u043D\u0430 \u0446\u044C\u043E\u043C\u0443 \u0441\u0435\u0440\u0432\u0435\u0440\u0456, \u0449\u043E\u0431 \u043F\u043E\u0431\u0430\u0447\u0438\u0442\u0438 \u0441\u0432\u043E\u0457 \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0456 \u0445\u043E\u0441\u0442\u0438.",
-    signInClient: "DS Harness Remote:",
-    signInClientDescription: "\u041F\u0456\u0434\u043A\u043B\u044E\u0447\u0456\u0442\u044C\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437. \u0414\u043E\u0441\u0442\u0443\u043F \u0431\u0443\u0434\u044C-\u043A\u043E\u043B\u0438.",
+    signInClient: "DS Harness Remote: \u041F\u0456\u0434\u043A\u043B\u044E\u0447\u0456\u0442\u044C\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437. \u0414\u043E\u0441\u0442\u0443\u043F \u0431\u0443\u0434\u044C-\u043A\u043E\u043B\u0438.",
     startSignIn: "\u041F\u043E\u0447\u0430\u0442\u0438 \u0432\u0445\u0456\u0434",
     allowControlCurrentDevice: "\u0414\u043E\u0437\u0432\u043E\u043B\u0438\u0442\u0438 \u043A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0438\u043C \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0454\u043C",
     allowControlDevice: "\u0414\u043E\u0437\u0432\u043E\u043B\u0438\u0442\u0438 \u043A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0446\u0438\u043C \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0454\u043C",
@@ -4830,6 +4832,15 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
 
   // packages/plugin/src/client/login.ts
   init_page_globals();
+  function orderedQrProviders(items, preferred) {
+    let order = preferred === "zhihu" ? ["zhihu", "qq", "github", "google", "dsbot"] : ["google", "github", "zhihu", "qq", "dsbot"], rank = (id) => order.includes(id) ? order.indexOf(id) : order.length;
+    return items.filter((item) => item.qrStartUrl != null).sort((a, b) => rank(a.id) - rank(b.id));
+  }
+  function qrLoginTabs(providers, pairingAvailable) {
+    if (!pairingAvailable) return providers;
+    let tabs = [...providers], bot = providers.findIndex((provider) => provider.id === "dsbot");
+    return tabs.splice(bot < 0 ? tabs.length : bot, 0, "device_pairing"), tabs;
+  }
   function handleLoginTabKeyDown(event, tabs, activeId) {
     if (tabs.length === 0) return;
     let current = Math.max(0, tabs.findIndex((tab) => tab.id === activeId)), enabled = tabs.filter((tab) => tab.disabled !== !0);
@@ -4923,7 +4934,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
   // packages/plugin/src/client/pairing.ts
   function createHostPairingPanel(React) {
     return function(props) {
-      let { t } = props, [view, setView] = React.useState(void 0), [image, setImage] = React.useState(void 0), [now, setNow] = React.useState(Date.now()), [code, setCode] = React.useState(""), [busy, setBusy] = React.useState(!1), [locked, setLocked] = React.useState(!1), [error, setError] = React.useState(void 0), mounted = React.useRef(!1), flight = React.useRef(!1), epoch = React.useRef(0), hydratedServer = React.useRef(void 0), prevServerUrl = React.useRef(props.serverUrl), attempts = React.useRef(/* @__PURE__ */ new Set()), completed = React.useRef(void 0), completing = React.useRef(void 0), completion = React.useRef(props.onComplete);
+      let { t } = props, [view, setView] = React.useState(void 0), [image, setImage] = React.useState(void 0), [now, setNow] = React.useState(Date.now()), [code, setCode] = React.useState(""), [busy, setBusy] = React.useState(!props.disabled && !!props.serverUrl), [locked, setLocked] = React.useState(!1), [error, setError] = React.useState(void 0), mounted = React.useRef(!1), flight = React.useRef(!1), epoch = React.useRef(0), hydratedServer = React.useRef(void 0), prevServerUrl = React.useRef(props.serverUrl), attempts = React.useRef(/* @__PURE__ */ new Set()), completed = React.useRef(void 0), completing = React.useRef(void 0), completion = React.useRef(props.onComplete);
       completion.current = props.onComplete;
       let runComplete = async () => {
         let pending = completing.current ?? (async () => completion.current())();
@@ -4953,13 +4964,21 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         if (props.disabled || !props.serverUrl || hydratedServer.current === props.serverUrl) return;
         let cancelled = !1, currentEpoch = epoch.current;
         return (async () => {
-          if (!flight.current)
+          if (!flight.current) {
+            setBusy(!0);
             try {
               let next = await props.control("host.pairing.status");
               if (cancelled || !mounted.current || currentEpoch !== epoch.current) return;
-              hydratedServer.current = props.serverUrl, apply(next);
-            } catch {
+              if (hydratedServer.current = props.serverUrl, !next || ["cancelled", "expired", "failed"].includes(next.state)) {
+                await run("start");
+                return;
+              }
+              apply(next), setBusy(!1);
+            } catch (reason) {
+              if (cancelled || !mounted.current || currentEpoch !== epoch.current) return;
+              setBusy(!1), setError(pairingFailureMessage(reason, t));
             }
+          }
         })(), () => {
           cancelled = !0;
         };
@@ -5034,11 +5053,33 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         let timer = setInterval(() => setNow(Date.now()), 1e3);
         return () => clearInterval(timer);
       }, [active, view?.expiresAt]);
-      let remaining = view === void 0 ? 0 : Math.max(0, Math.ceil((new Date(view.expiresAt).getTime() - now) / 1e3)), remainingText = `${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`, retry = locked || view?.canRetry || view?.state === "approved", generating = busy && !active && view?.state !== "completed", scanning = generating || view?.state === "created", status = scanning ? "pairingScan" : view === void 0 ? "pairingHint" : view.state === "claimed" ? "pairingEnter" : view.state === "completed" ? "pairingComplete" : view.state === "approved" ? "pairingPending" : "pairingClosed", instructionLines = t(status).split(`
+      let remaining = view === void 0 ? 0 : Math.max(0, Math.ceil((new Date(view.expiresAt).getTime() - now) / 1e3)), remainingText = `${Math.floor(remaining / 60).toString().padStart(2, "0")}:${(remaining % 60).toString().padStart(2, "0")}`, retry = locked || view?.canRetry || view?.state === "approved", generating = busy && !active && view?.state !== "completed", scanning = generating || view?.state === "created", canStart = !generating && !active && view?.state !== "completed", status = scanning ? "pairingScan" : view === void 0 ? "pairingHint" : view.state === "claimed" ? "pairingEnter" : view.state === "completed" ? "pairingComplete" : view.state === "approved" ? "pairingPending" : "pairingClosed", instructionLines = t(status).split(`
 `), countdown = active ? React.createElement("span", { className: "dshRemotePairingCountdown", role: "timer" }, remaining > 0 ? t("pairingExpires", { time: remainingText }) : t("pairingExpired")) : null;
       return React.createElement(
         "section",
         { className: "dshRemotePairing", "aria-label": t("pairingTitle") },
+        canStart ? React.createElement(
+          "div",
+          { className: "dshRemoteQrPlaceholder" },
+          React.createElement("button", {
+            type: "button",
+            className: "dshRemoteSave",
+            disabled: props.disabled || !props.serverUrl,
+            onClick: () => void run("start")
+          }, t("pairingStart"))
+        ) : null,
+        scanning ? generating || image === void 0 ? error === void 0 ? loginQrPlaceholder(React, t("pairingBusy")) : null : React.createElement("img", { src: image, width: 200, height: 200, alt: t("pairingQr"), className: "dshRemotePairingQr" }) : null,
+        !canStart && !scanning ? null : React.createElement(
+          "div",
+          { className: "dshRemotePairingQrActions" },
+          countdown,
+          !scanning || generating ? null : React.createElement("button", {
+            type: "button",
+            className: "dshRemoteDiscard",
+            disabled: busy || props.disabled,
+            onClick: () => void run("cancel")
+          }, t(busy ? "pairingBusy" : "pairingCancel"))
+        ),
         React.createElement(
           "div",
           { className: "dshRemotePairingHeading" },
@@ -5062,18 +5103,6 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
           active && view?.state !== "created" ? countdown : null
         ),
         props.disabled ? React.createElement("p", null, t("pairingSaveServer")) : null,
-        scanning ? generating || image === void 0 ? error === void 0 ? loginQrPlaceholder(React, t("pairingBusy")) : null : React.createElement("img", { src: image, width: 200, height: 200, alt: t("pairingQr"), className: "dshRemotePairingQr" }) : null,
-        scanning ? React.createElement(
-          "div",
-          { className: "dshRemotePairingQrActions" },
-          countdown,
-          generating ? null : React.createElement("button", {
-            type: "button",
-            className: "dshRemoteDiscard",
-            disabled: busy || props.disabled,
-            onClick: () => void run("cancel")
-          }, t(busy ? "pairingBusy" : "pairingCancel"))
-        ) : null,
         generating || view?.mobile === void 0 ? null : React.createElement(
           "p",
           { className: "dshRemotePairingIdentity" },
@@ -5118,13 +5147,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             className: "dshRemoteSave",
             disabled: busy || props.disabled,
             onClick: () => void finish()
-          }, t(busy ? "pairingBusy" : "pairingDone")) : null,
-          generating || active || view?.state === "completed" ? null : React.createElement("button", {
-            type: "button",
-            className: "dshRemoteSave",
-            disabled: props.disabled || !props.serverUrl,
-            onClick: () => void run("start")
-          }, t("pairingStart"))
+          }, t(busy ? "pairingBusy" : "pairingDone")) : null
         )
       );
     };
@@ -5795,10 +5818,10 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
           if (!active || run !== providerRequestRun.current) return;
           let pairingSupported = items.some((item) => item.devicePairing === !0);
           setPairingServerUrl(pairingSupported ? savedServerUrl : void 0);
-          let available = items.filter((item) => item.qrStartUrl != null);
+          let available = orderedQrProviders(items, props.preferredQrProvider);
           setOAuthProviders(available), setLoginMethod((current) => {
             if (loginMethodManuallySelected.current && (current === "password" || current === "device_pairing" && pairingSupported || available.some((item) => `oauth:${item.id}` === current))) return current;
-            let preferred = available.find((item) => item.id === props.preferredQrProvider) ?? available[0];
+            let preferred = available[0];
             return preferred === void 0 ? "password" : `oauth:${preferred.id}`;
           });
         }).catch(() => {
@@ -6768,13 +6791,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         }, `+ ${t("addCustomAcp")}`) : null
       );
       if (props.view === "summary") return React.createElement("span", null, t("pluginDescription"));
-      let orderedQrProviders = [...oauthProviders].sort((a, b) => +(b.id === props.preferredQrProvider) - +(a.id === props.preferredQrProvider)), selectedProvider = oauthProviders.find((item) => `oauth:${item.id}` === loginMethod), scanLabel = t("scanWithProvider", { provider: selectedProvider?.displayName ?? "" }), passwordVisible = !savingServer && !serverDirty && loginMethod === "password" && (loginMethodManuallySelected.current || !providersLoading && oauthProviders.length === 0), singlePasswordOnly = !providersLoading && !pairingAvailable && oauthProviders.length === 0, loginTabs = [
-        ...pairingAvailable ? [{ id: "dsh-remote-settings-device-pairing-tab", disabled: busy, select: () => selectLoginMethod("device_pairing") }] : [],
-        ...orderedQrProviders.map((provider) => ({
+      let selectedProvider = oauthProviders.find((item) => `oauth:${item.id}` === loginMethod), scanLabel = t("scanWithProvider", { provider: selectedProvider?.displayName ?? "" }), passwordVisible = !savingServer && !serverDirty && loginMethod === "password" && (loginMethodManuallySelected.current || !providersLoading && oauthProviders.length === 0), singlePasswordOnly = !providersLoading && !pairingAvailable && oauthProviders.length === 0, qrTabs = qrLoginTabs(oauthProviders, pairingAvailable), loginTabs = [
+        ...qrTabs.map((provider) => provider === "device_pairing" ? { id: "dsh-remote-settings-device-pairing-tab", disabled: busy, select: () => selectLoginMethod("device_pairing") } : {
           id: `dsh-remote-settings-oauth:${provider.id}-tab`,
           disabled: busy,
           select: () => selectLoginMethod(`oauth:${provider.id}`)
-        })),
+        }),
         ...providersLoading ? [] : [{
           id: "dsh-remote-settings-password-tab",
           disabled: busy,
@@ -6801,7 +6823,8 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         providersLoading && !pairingAvailable || singlePasswordOnly ? null : React.createElement(
           "div",
           { className: "dshRemoteLoginTabs", role: "tablist", "aria-label": t("signInAccount") },
-          pairingAvailable ? React.createElement("button", {
+          ...qrTabs.map((provider) => provider === "device_pairing" ? React.createElement("button", {
+            key: "device_pairing",
             type: "button",
             role: "tab",
             id: "dsh-remote-settings-device-pairing-tab",
@@ -6812,8 +6835,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             disabled: busy,
             onKeyDown: onLoginTabKeyDown,
             onClick: () => selectLoginMethod("device_pairing")
-          }, t("pairingLoginTab")) : null,
-          ...orderedQrProviders.map(qrLoginTab),
+          }, t("pairingLoginTab")) : qrLoginTab(provider)),
           providersLoading ? null : React.createElement("button", {
             type: "button",
             role: "tab",
@@ -6829,7 +6851,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         ),
         React.createElement(
           "div",
-          { className: "dshRemoteLoginContent" },
+          { key: loginMethod, className: "dshRemoteLoginContent" },
           savingServer ? loginLoading(React, t("saving")) : serverDirty && loginMethod !== "device_pairing" ? React.createElement("p", { role: "status" }, t("saveServerBeforeLogin")) : providersLoading && loginMethod !== "device_pairing" ? loginLoading(React, t("loadingLoginProviders")) : null,
           providersFailed && !savingServer && !serverDirty ? React.createElement(
             "p",
@@ -6962,6 +6984,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               id: "dsh-remote-settings-server",
               type: "url",
               required: !0,
+              autoFocus: !0,
               "aria-label": t("serverUrl"),
               value: serverUrl,
               disabled: busy || savingServer || !writable,
@@ -6971,24 +6994,28 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                 serverDraftEdited.current = !0, setServerUrl(event.target.value);
               }
             }),
-            React.createElement("button", {
-              type: "submit",
-              disabled: busy || savingServer || !writable || !serverDirty || serverUrl.trim() === ""
-            }, t(savingServer ? "saving" : "save")),
-            React.createElement("button", {
-              type: "button",
-              disabled: busy || savingServer || !writable,
-              onClick: () => {
-                serverDraftEdited.current = !0, setServerUrl("https://dsh.r2049.cn"), saveLoginServer("https://dsh.r2049.cn");
-              }
-            }, t("restoreDefaultServiceAddress")),
-            React.createElement("button", {
-              type: "button",
-              disabled: busy || savingServer || !writable,
-              onClick: () => {
-                serverDraftEdited.current = !1, setServerUrl(savedServerUrl ?? "https://dsh.r2049.cn"), setEditingServer(!1);
-              }
-            }, t("cancelServiceAddressEdit"))
+            React.createElement(
+              "div",
+              { className: "dshRemoteLoginServerActions" },
+              React.createElement("button", {
+                type: "submit",
+                disabled: busy || savingServer || !writable || !serverDirty || serverUrl.trim() === ""
+              }, t(savingServer ? "saving" : "save")),
+              React.createElement("button", {
+                type: "button",
+                disabled: busy || savingServer || !writable,
+                onClick: () => {
+                  serverDraftEdited.current = !1, setServerUrl(savedServerUrl ?? "https://dsh.r2049.cn"), setEditingServer(!1);
+                }
+              }, t("cancelServiceAddressEdit")),
+              React.createElement("button", {
+                type: "button",
+                disabled: busy || savingServer || !writable,
+                onClick: () => {
+                  serverDraftEdited.current = !0, setServerUrl("https://dsh.r2049.cn"), saveLoginServer("https://dsh.r2049.cn");
+                }
+              }, t("restoreDefaultServiceAddress"))
+            )
           ) : React.createElement(
             React.Fragment,
             null,
@@ -7961,33 +7988,34 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       ".dshRemoteOpenBar>button,.dshRemoteEnable>button{min-height:40px;flex:0 0 auto;border:0;border-radius:8px;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-1);padding:8px 16px;cursor:pointer}.dshRemoteOpenBar>button:disabled,.dshRemoteEnable>button:disabled{opacity:.5;cursor:default}",
       `
       .dshRemoteEnable,.dshRemoteInlineSignIn {
-        box-sizing:border-box; width:min(440px,calc(100% - 32px)); min-width:0; margin:0 auto;
+        box-sizing:border-box; width:min(760px,calc(100% - 32px)); min-width:0; margin:0 auto; container-type:inline-size;
         display:flex; flex-direction:column; flex:none; gap:10px; line-height:1.5; overflow-wrap:anywhere;
       }
       .dshRemoteInlineSignIn { margin-bottom:24px; }
-      .dshRemoteLoginHeading { text-align:center; font-size:14px; }
-      .dshRemoteLoginHeading>a { display:inline-flex; flex-wrap:wrap; justify-content:center; gap:2px 6px; color:inherit; text-decoration:none; }
-      .dshRemoteLoginHeading>a>span { color:var(--dsw-alias-label-secondary); }
+      .dshRemoteLoginHeading { max-width:480px; margin-inline:auto; color:var(--dsw-alias-label-primary); font-weight:700; text-align:center; font-size:14px; }
+      .dshRemoteLoginHeading>a { color:inherit; font-weight:inherit; text-decoration:none; }
       .dshRemoteLoginHeading>a:hover { text-decoration:underline; text-underline-offset:3px; }
       .dshRemoteLoginTabs,.dshRemoteLoginContent { width:min(400px,calc(100% - 32px)); margin-inline:auto; }
       .dshRemoteEnable>.dshRemoteLoginTabs,.dshRemoteEnable>.dshRemoteLoginContent,
-      .dshRemoteInlineSignIn>.dshRemoteLoginTabs,.dshRemoteInlineSignIn>.dshRemoteLoginContent { width:100%; }
+      .dshRemoteInlineSignIn>.dshRemoteLoginTabs,.dshRemoteInlineSignIn>.dshRemoteLoginContent { width:min(480px,100%); }
       .dshRemoteLoginTabs { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--dsw-alias-border-l2); }
       .dshRemoteLoginTabs>button {
         min-width:0; flex:1 0 auto; max-width:100%; min-height:38px; padding:6px 10px; border:0; border-radius:6px 6px 0 0;
-        background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; cursor:pointer;
+        background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; font-weight:600; cursor:pointer;
       }
       .dshRemoteLoginTabs>button:hover:not(:disabled) { color:var(--dsw-alias-label-primary); background-color:var(--dsw-alias-interactive-bg-hover); }
       .dshRemoteLoginTabs>button.isActive { color:var(--dsw-alias-label-primary); font-weight:600; background-image:linear-gradient(var(--dsw-alias-brand-primary) 0 0); background-size:100% 2px; background-position:bottom; background-repeat:no-repeat; }
       .dshRemoteLoginTabs>button:disabled { cursor:default; }
       .dshRemoteLoginTabs>button:only-child { flex:none; padding-inline:0; text-align:start; }
       .dshRemoteLoginContent {
-        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-        box-sizing:border-box; min-height:360px; padding:12px 0; font-size:13px; text-align:center;
+        display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:14px;
+        overflow:auto; scrollbar-gutter:stable both-edges; overscroll-behavior:contain;
+        box-sizing:border-box; height:338px; min-height:338px; padding:12px 0 0; font-size:13px; text-align:center;
       }
-      .dshRemoteLoginHeading+.dshRemoteLoginContent,.dshRemoteInlineSignIn>.dshRemoteLoginContent:first-child { min-height:409px; }
-      .dshRemoteLoginContent:has(.dshRemoteClientLogin) { justify-content:flex-start; align-items:stretch; min-height:0; padding-block:18px 12px; text-align:start; }
-      .dshRemoteLoginContent:has(.dshRemotePairing) { justify-content:flex-start; align-items:stretch; min-height:0; }
+      .dshRemoteLoginContent>* { flex-shrink:0; }
+      .dshRemoteLoginHeading+.dshRemoteLoginContent,.dshRemoteInlineSignIn>.dshRemoteLoginContent:first-child { height:387px; min-height:387px; }
+      .dshRemoteLoginContent:has(.dshRemoteClientLogin) { justify-content:flex-start; align-items:stretch; text-align:start; }
+      .dshRemoteLoginContent:has(.dshRemoteQrOpen,.dshRemoteQrPlaceholder,.dshRemotePairingQr) { justify-content:flex-start; }
       .dshRemoteLoginContent:has(.dshRemoteClientLogin)>p { justify-content:flex-start; }
       .dshRemoteLoginContent>[role=tabpanel] { width:100%; min-width:0; }
       .dshRemoteLoginContent p { margin:0; line-height:1.5; }
@@ -8033,25 +8061,43 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       .dshRemoteQrLogin p,.dshRemotePairingCodeWarning,.dshRemotePairingInstructions>span+span { color:var(--dsw-alias-label-secondary); }
       .dshRemoteQrLogin p.dshRemoteError { color:var(--dsw-alias-state-error-primary); }
       .dshRemoteLoginContent .dshRemoteLoginProgress { font-size:13px; }
-      .dshRemoteServiceAddress { display:flex; align-items:center; justify-content:center; gap:6px; min-height:36px; font-size:13px; color:var(--dsw-alias-label-secondary); }
-      .dshRemoteServiceAddress>span { flex-shrink:0; max-width:65%; }
-      .dshRemoteServiceAddress>a { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; text-decoration:none; }
-      .dshRemoteServiceAddress>a:hover { color:var(--dsw-alias-label-primary); text-decoration:underline; }
-      .dshRemoteServiceAddressEdit { display:grid; place-items:center; flex:none; width:30px; height:30px; padding:0; border:0; border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
-      .dshRemoteServiceAddress:has(form) { flex-direction:column; align-items:stretch; }
-      .dshRemoteServiceAddress:has(form)>span { max-width:none; }
-      .dshRemoteLoginServer { margin:0; min-width:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-      .dshRemoteLoginServer>input { flex:1 1 180px; min-height:36px; }
-      @media(max-width:480px) {
-        .dshRemoteLoginServer>input { flex-basis:100%; }
-        .dshRemoteLoginServer button { flex:1 1 auto; }
+      .dshRemoteServiceAddress {
+        display:grid; grid-template-columns:minmax(0,1fr) auto 146px 32px minmax(0,1fr); align-items:center; column-gap:6px; min-height:36px;
+        font-size:13px; font-weight:400; line-height:20px; color:var(--dsw-alias-label-secondary);
       }
-      .dshRemoteLoginServer button { padding:6px 10px; min-height:36px; border:1px solid var(--dsw-alias-border-l2); border-radius:8px; color:var(--dsw-alias-label-primary); background:transparent; font:inherit; cursor:pointer; }
+      .dshRemoteServiceAddress>span { grid-column:2; text-align:end; }
+      .dshRemoteServiceAddress>a,.dshRemoteLoginServer>input {
+        box-sizing:border-box; width:100%; min-width:0; padding:0 6px; border:1px solid transparent;
+      }
+      .dshRemoteServiceAddress>a { overflow-wrap:anywhere; color:inherit; text-decoration:none; }
+      .dshRemoteServiceAddress>a:hover { color:var(--dsw-alias-label-primary); text-decoration:underline; }
+      .dshRemoteLoginServer { display:contents; font:inherit; }
+      .dshRemoteLoginServer>input { height:30px; min-height:30px; font:inherit; border-color:var(--dsw-alias-border-l2); border-radius:6px; }
+      .dshRemoteServiceAddress .dshRemoteLoginServer>input:focus-visible {
+        outline:1px solid var(--dsw-alias-label-secondary); outline-offset:-1px;
+      }
+      .dshRemoteLoginServerActions { grid-column:4/-1; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+      .dshRemoteServiceAddress button {
+        display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:30px;
+        padding:4px 6px; border:1px solid var(--dsw-alias-border-l2); border-radius:7px;
+        color:inherit; background:transparent; font:inherit; cursor:pointer;
+      }
+      .dshRemoteServiceAddress .dshRemoteServiceAddressEdit { width:32px; height:30px; padding:0; border:0; background:transparent; }
       .dshRemoteServiceAddress button:hover:not(:disabled) { background:var(--dsw-alias-interactive-bg-hover); }
+      .dshRemoteLoginServer button[type=submit]:enabled { color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-layer-3); }
+      @container (min-width:480px) and (max-width:550px) {
+        .dshRemoteLoginServerActions { gap:4px; }
+        .dshRemoteLoginServer button { padding-inline:3px; font-size:12px; }
+      }
+      @container (max-width:479px) {
+        .dshRemoteServiceAddress { grid-template-columns:1fr fit-content(35%) minmax(0,146px) 32px 1fr; row-gap:6px; }
+        .dshRemoteLoginServerActions { grid-column:1/-1; justify-content:center; }
+      }
       .dshRemotePairingHeading,.dshRemotePairingQrActions,.dshRemotePairingActions,.dshRemotePairingCodeActions {
         display:flex; align-items:center; justify-content:center; gap:6px 12px; flex-wrap:wrap; max-width:100%;
       }
       .dshRemotePairingActions:empty { display:none; }
+      .dshRemotePairing:has(.dshRemotePairingQrActions) { gap:3px; }
       .dshRemotePairingQrActions { min-height:36px; }
       .dshRemotePairingCountdown { font-size:12px; font-variant-numeric:tabular-nums; color:var(--dsw-alias-label-secondary); }
       .dshRemotePairingInstructions,.dshRemotePairingIdentity { display:grid; gap:4px; min-width:0; max-width:100%; }
@@ -8160,22 +8206,14 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       .dshRemoteClientRow .dshRemoteClientOnline { color:var(--dsh-remote-status-ok); }
       .dshRemoteClientOnline::before { background:var(--dsw-alias-state-success-primary); }
 
-      .dshRemoteEnable,.dshRemoteInlineSignIn { width:min(480px,calc(100% - 32px)); }
-      .dshRemoteLoginHeading { color:var(--dsw-alias-label-primary); font-weight:700; text-align:center; font-size:14px; }
-      .dshRemoteLoginHeading>a { color:inherit; font-weight:inherit; }
-      .dshRemoteLoginHeading>a>strong { font-weight:700; }
-      .dshRemoteLoginHeading>a>span { color:inherit; font-weight:inherit; font-size:inherit; }
       .dshRemoteLoginTabs:has(>button:only-child) { justify-content:center; border-bottom-color:transparent; }
       .dshRemoteLoginTabs>button:only-child { flex:none; padding-inline:10px; justify-content:center; text-align:center; }
       .dshRemoteLoginTabs>button:only-child.isActive { background-image:none; }
       .dshRemoteLoginContent>p.dshRemoteLoginNote { justify-content:center; text-align:center; }
       .dshRemoteLoginContent>p.dshRemoteLoginFailure { flex-direction:column; gap:10px; }
       .dshRemoteLoginContent:has(.dshRemoteClientLogin)>p.dshRemoteLoginNote { justify-content:center; text-align:center; }
-      .dshRemoteLoginContent:has(.dshRemoteClientLogin) {
-        justify-content:flex-start; align-items:stretch; min-height:360px; padding-block:18px 12px; text-align:start;
-      }
       .dshRemoteEnable.isSinglePassword>.dshRemoteLoginContent,
-      .dshRemoteInlineSignIn.isSinglePassword>.dshRemoteLoginContent { min-height:0; padding-block:10px 6px; }
+      .dshRemoteInlineSignIn.isSinglePassword>.dshRemoteLoginContent { height:auto; min-height:0; padding-block:10px 6px; }
       .dshRemoteClientLogin>input[autocomplete=one-time-code]+button {
         background:var(--dsw-alias-label-primary); border:0; color:var(--dsw-alias-bg-layer-1);
       }
@@ -8194,13 +8232,6 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       }
       .dshRemoteQrReload { display:flex; flex-direction:column; align-items:center; gap:12px; width:100%; }
       .dshRemoteQrReload>p { margin:0; color:var(--dsw-alias-state-error-primary); font-size:13px; line-height:1.5; text-align:center; }
-
-      .dshRemoteServiceAddress { flex-wrap:wrap; row-gap:2px; min-height:36px; height:auto; }
-      .dshRemoteServiceAddress>span { flex:0 1 auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
-      .dshRemoteServiceAddress>a {
-        flex:0 1 auto; min-width:0; max-width:100%; overflow:visible; text-overflow:clip; white-space:normal;
-        overflow-wrap:anywhere; word-break:break-word;
-      }
 
       .dshRemotePairing:has(.dshRemotePairingIdentity) .dshRemotePairingActions,
       .dshRemotePairingCodeActions {
@@ -8840,10 +8871,10 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
           if (!active || run !== providerRequestRun.current) return;
           let pairingSupported = items.some((item) => item.devicePairing === !0);
           setPairingServerUrl(pairingSupported ? status?.serverUrl : void 0);
-          let available = items.filter((item) => item.qrStartUrl != null);
+          let available = orderedQrProviders(items, props.preferredQrProvider);
           setOAuthProviders(available), setLoginMethod((current) => {
             if (loginMethodManuallySelected.current && (current === "password" || current === "device_pairing" && pairingSupported || available.some((item) => `oauth:${item.id}` === current))) return current;
-            let preferred = available.find((item) => item.id === props.preferredQrProvider) ?? available[0];
+            let preferred = available[0];
             return preferred === void 0 ? "password" : `oauth:${preferred.id}`;
           });
         }).catch(() => {
@@ -8890,13 +8921,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       }, [open, loginMethod, qrSession, savingServer, serverDirty]);
       let selectLoginMethod = (method) => {
         loginMethodManuallySelected.current = !0, method !== loginMethod && (qrFlowRun.current += 1, setLoginMethod(method), setQrSession(void 0), setQrImage(void 0), setQrExpired(!1), setQrFailed(!1), setError(void 0));
-      }, orderedQrProviders = [...oauthProviders].sort((a, b) => +(b.id === props.preferredQrProvider) - +(a.id === props.preferredQrProvider)), selectedProvider = oauthProviders.find((item) => `oauth:${item.id}` === loginMethod), scanLabel = t("scanWithProvider", { provider: selectedProvider?.displayName ?? "" }), passwordVisible = !savingServer && !serverDirty && loginMethod === "password" && (loginMethodManuallySelected.current || !providersLoading && oauthProviders.length === 0), pairingTabAvailable = pairingAvailable && status?.hostAuthorizationAvailable === !0, singlePasswordOnly = !providersLoading && !pairingTabAvailable && oauthProviders.length === 0, loginTabs = [
-        ...pairingTabAvailable ? [{ id: "dsh-remote-pairing-tab", disabled: busy || savingServer, select: () => selectLoginMethod("device_pairing") }] : [],
-        ...orderedQrProviders.map((provider) => ({
+      }, selectedProvider = oauthProviders.find((item) => `oauth:${item.id}` === loginMethod), scanLabel = t("scanWithProvider", { provider: selectedProvider?.displayName ?? "" }), passwordVisible = !savingServer && !serverDirty && loginMethod === "password" && (loginMethodManuallySelected.current || !providersLoading && oauthProviders.length === 0), pairingTabAvailable = pairingAvailable && status?.hostAuthorizationAvailable === !0, singlePasswordOnly = !providersLoading && !pairingTabAvailable && oauthProviders.length === 0, qrTabs = qrLoginTabs(oauthProviders, pairingTabAvailable), loginTabs = [
+        ...qrTabs.map((provider) => provider === "device_pairing" ? { id: "dsh-remote-pairing-tab", disabled: busy || savingServer, select: () => selectLoginMethod("device_pairing") } : {
           id: `dsh-remote-oauth:${provider.id}-tab`,
           disabled: busy,
           select: () => selectLoginMethod(`oauth:${provider.id}`)
-        })),
+        }),
         ...providersLoading ? [] : [{
           id: "dsh-remote-password-tab",
           disabled: busy || savingServer || serverDirty,
@@ -9467,21 +9497,17 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                 React.createElement(
                   "div",
                   { className: "dshRemoteLoginHeading" },
-                  React.createElement(
-                    "a",
-                    {
-                      href: "https://github.com/liguobao/ds-harness-remote",
-                      target: "_blank",
-                      rel: "noopener noreferrer"
-                    },
-                    React.createElement("strong", { className: "dshRemoteLoginTitle" }, t("signInClient")),
-                    React.createElement("span", null, t("signInClientDescription"))
-                  )
+                  React.createElement("a", {
+                    href: "https://github.com/liguobao/ds-harness-remote",
+                    target: "_blank",
+                    rel: "noopener noreferrer"
+                  }, t("signInClient"))
                 ),
                 providersLoading && !pairingTabAvailable || singlePasswordOnly ? null : React.createElement(
                   "div",
                   { className: "dshRemoteLoginTabs", role: "tablist" },
-                  pairingTabAvailable ? React.createElement("button", {
+                  ...qrTabs.map((provider) => provider === "device_pairing" ? React.createElement("button", {
+                    key: "device_pairing",
                     type: "button",
                     role: "tab",
                     id: "dsh-remote-pairing-tab",
@@ -9492,8 +9518,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                     disabled: busy || savingServer,
                     onKeyDown: onLoginTabKeyDown,
                     onClick: () => selectLoginMethod("device_pairing")
-                  }, t("pairingLoginTab")) : null,
-                  ...orderedQrProviders.map(qrLoginTab),
+                  }, t("pairingLoginTab")) : qrLoginTab(provider)),
                   providersLoading ? null : React.createElement("button", {
                     type: "button",
                     role: "tab",
@@ -9509,7 +9534,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                 ),
                 React.createElement(
                   "div",
-                  { className: "dshRemoteLoginContent" },
+                  { key: loginMethod, className: "dshRemoteLoginContent" },
                   qrFailed && selectedProvider !== void 0 && !serverDirty && !savingServer ? null : alert,
                   savingServer ? loginLoading(React, t("saving")) : serverDirty && loginMethod !== "device_pairing" ? React.createElement("p", { role: "status" }, t("saveServerBeforeLogin")) : providersLoading && loginMethod !== "device_pairing" ? loginLoading(React, t("loadingLoginProviders")) : null,
                   providersFailed ? React.createElement(
@@ -9626,6 +9651,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                       id: "dsh-remote-login-server",
                       type: "url",
                       required: !0,
+                      autoFocus: !0,
                       "aria-label": t("serverUrl"),
                       value: loginServerUrl,
                       disabled: busy || savingServer,
@@ -9635,24 +9661,28 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                         resetLoginFlow(), setLoginServerUrl(event.target.value);
                       }
                     }),
-                    React.createElement("button", {
-                      type: "submit",
-                      disabled: busy || savingServer || loginServerUrl.trim() === ""
-                    }, t(savingServer ? "saving" : "save")),
-                    React.createElement("button", {
-                      type: "button",
-                      disabled: busy || savingServer,
-                      onClick: () => {
-                        resetLoginFlow(), setLoginServerUrl(hostedServerUrl), saveLoginServer(hostedServerUrl);
-                      }
-                    }, t("restoreDefaultServiceAddress")),
-                    React.createElement("button", {
-                      type: "button",
-                      disabled: busy || savingServer,
-                      onClick: () => {
-                        setLoginServerUrl(status?.serverUrl ?? hostedServerUrl), setEditingServer(!1);
-                      }
-                    }, t("cancelServiceAddressEdit"))
+                    React.createElement(
+                      "div",
+                      { className: "dshRemoteLoginServerActions" },
+                      React.createElement("button", {
+                        type: "submit",
+                        disabled: busy || savingServer || loginServerUrl.trim() === ""
+                      }, t(savingServer ? "saving" : "save")),
+                      React.createElement("button", {
+                        type: "button",
+                        disabled: busy || savingServer,
+                        onClick: () => {
+                          setLoginServerUrl(status?.serverUrl ?? hostedServerUrl), setEditingServer(!1);
+                        }
+                      }, t("cancelServiceAddressEdit")),
+                      React.createElement("button", {
+                        type: "button",
+                        disabled: busy || savingServer,
+                        onClick: () => {
+                          resetLoginFlow(), setLoginServerUrl(hostedServerUrl), saveLoginServer(hostedServerUrl);
+                        }
+                      }, t("restoreDefaultServiceAddress"))
+                    )
                   ) : React.createElement(
                     React.Fragment,
                     null,
@@ -11031,7 +11061,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       protocol = location.protocol, hostname = location.hostname, origin = location.origin, search = location.search;
     else
       return;
-    if (!(protocol !== "http:" || typeof hostname != "string" || !IP_HOST.test(hostname)) && !(typeof search == "string" && new URLSearchParams(search).get("dshDesktop") === "1") && !(typeof origin != "string" || origin.length === 0))
+    if (!(protocol !== "http:" || typeof hostname != "string" || !IP_HOST.test(hostname)) && !((hostname.startsWith("127.") || hostname === "[::1]") && !globalThis.performance?.getEntriesByType?.("navigation")[0]?.serverTiming?.some((metric) => metric.name === "dsh-lan")) && !(typeof search == "string" && new URLSearchParams(search).get("dshDesktop") === "1") && !(typeof origin != "string" || origin.length === 0))
       try {
         return new URL("/__remote/lan-status", origin);
       } catch {
@@ -11081,7 +11111,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     } catch {
       return !1;
     }
-  })(), originalPluginFetch = page.fetch, desktopWindow = page, isDesktopShell = desktopWindow.__TAURI_INTERNALS__ !== void 0 || desktopWindow.__TAURI__ !== void 0 || typeof pageDocument < "u" && typeof pageDocument.documentElement?.hasAttribute == "function" && pageDocument.documentElement.hasAttribute("data-windows-titlebar"), readyPluginSessions, pluginSessions = new Promise((resolve) => {
+  })(), originalPluginFetch = page.fetch, desktopWindow = page, isDesktopShell = desktopWindow.__TAURI_INTERNALS__ !== void 0 || desktopWindow.__TAURI__ !== void 0 || desktopWindow.dshDesktop !== void 0 || typeof pageDocument < "u" && typeof pageDocument.documentElement?.hasAttribute == "function" && pageDocument.documentElement.hasAttribute("data-windows-titlebar"), readyPluginSessions, pluginSessions = new Promise((resolve) => {
     readyPluginSessions = resolve;
   }), pluginRouteFetch = !isHostcTunnel && typeof originalPluginFetch == "function" && typeof pageDocument < "u" ? createPluginRouteFetch(originalPluginFetch.bind(page), pageDocument.baseURI, {
     beforeResponse: createPluginRouteCatalogGuard(() => pluginSessions),
@@ -11519,7 +11549,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                 pluginNavigationListeners.delete(listener);
               })
             },
-            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "github",
+            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "google",
             sidebarEntry,
             portal
           })
@@ -11531,7 +11561,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             control,
             statusFeed,
             onSignIn: openRemote,
-            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "github",
+            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "google",
             sidebarEntry,
             remoteTools,
             taskNotifications
@@ -11544,7 +11574,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             control,
             statusFeed,
             onSignIn: openRemote,
-            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "github",
+            preferredQrProvider: ctx.locale.getLocale().active === "zh" ? "zhihu" : "google",
             sidebarEntry,
             remoteTools,
             taskNotifications
