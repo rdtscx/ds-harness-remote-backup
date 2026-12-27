@@ -270,9 +270,11 @@ export function installStyle(clientModuleId: string): () => void {
     }
     .dshRemoteModelShareSetting .dshRemoteAcpRowInfo>.dshRemoteAcpName { max-width: 100%; }
     .dshRemoteModelShareSetting .dshRemoteAcpRowActions { gap: 10px; }
+    .dshRemoteBorrowRow .dshRemoteAcpRowMain { min-height: 28px; }
+    .dshRemoteBorrowRow .dshRemoteAcpActionBtn.isPlaceholder { visibility: hidden; }
     .dshRemoteModelShareSetting .dshRemoteBorrowRow .dshRemoteAcpRowInfo {
       display: grid;
-      grid-template-columns: 140px minmax(64px, max-content) minmax(0, 1fr);
+      grid-template-columns: 240px minmax(64px, max-content) minmax(0, 1fr);
       gap: 12px;
     }
     .dshRemoteBorrowRow + .dshRemoteBorrowRow,
@@ -637,7 +639,9 @@ export function installStyle(clientModuleId: string): () => void {
       background:var(--dsw-alias-interactive-bg-hover); box-shadow:inset 3px 0 0 var(--dsw-alias-label-primary);
     }
     .dshRemoteWorkspaceIcon { grid-row:1/3; align-self:center; width:22px; height:22px; object-fit:contain; border-radius:6px }
-    .dshRemoteWorkspaceIcon:not(.isGpt) { box-sizing:border-box; padding:2px; background:color-mix(in srgb,var(--dsw-alias-label-secondary) 65%,var(--dsw-alias-bg-base)) }
+    .dshRemoteWorkspaceIcon.isBrand { border-radius:0; color:var(--dsw-alias-label-primary) }
+    .dshRemoteWorkspaceIcon.isHarness { color:#7188ff }
+    .dshRemoteWorkspaceIcon.isCodex { color:#a391ed }
     .dshRemoteDirectoryList>button>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500 }
     .dshRemoteDirectoryList>button>small { display:flex; gap:4px; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:13px }
     .dshRemotePathTail { overflow:hidden; text-overflow:ellipsis; direction:rtl; text-align:left }
@@ -836,7 +840,7 @@ export function installStyle(clientModuleId: string): () => void {
       .dshRemoteHostToolbar .dshRemoteConnectedMenu>button { color:var(--dsh-remote-status-ok); font-size:12px; }
       .dshRemoteHostToolbar .dshRemoteConnectedMenu>button:disabled { color:var(--dsw-alias-label-secondary); text-decoration:none; }
       .dshRemoteHostList {
-        --host-row-height:64px;
+        --host-row-height:52px; container:host-list / inline-size;
         display:flex; flex-direction:column; box-sizing:border-box; max-height:calc(5 * var(--host-row-height) + 2px); padding-block:0;
         border:1px solid var(--dsw-alias-border-l2); border-radius:14px; background:var(--dsw-alias-bg-layer-1);
         overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:auto;
@@ -849,9 +853,11 @@ export function installStyle(clientModuleId: string): () => void {
       .dshRemoteHostList>button {
         position:relative; width:100%; min-height:var(--host-row-height); flex:0 0 auto; box-sizing:border-box;
         display:flex; align-items:center; justify-content:space-between; gap:12px;
-        padding:11px 8px; border:0; border-inline:8px solid transparent; border-radius:0;
-        background:transparent padding-box; text-align:left; cursor:pointer; overflow-wrap:anywhere;
+        padding:11px 16px; border:0; border-radius:0;
+        background:transparent; text-align:left; cursor:pointer; overflow-wrap:anywhere;
       }
+      .dshRemoteHostList>button:first-child { border-start-start-radius:13px; border-start-end-radius:13px; }
+      .dshRemoteHostList>button:last-child { border-end-start-radius:13px; border-end-end-radius:13px; }
       .dshRemoteHostList>button+button::before {
         content:''; position:absolute; inset-inline:0; top:0; height:1px; background:var(--dsw-alias-border-l2);
       }
@@ -865,6 +871,23 @@ export function installStyle(clientModuleId: string): () => void {
       .dshRemoteHostList>button>span { min-width:0; display:flex; flex-direction:column; gap:1px; }
       .dshRemoteHostList>button strong { font-size:14px; font-weight:500; line-height:22px; }
       .dshRemoteHostList>button small { color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; }
+      .dshRemoteHostList>button>.dshRemoteHostDetails {
+        flex:1; display:grid; grid-template-columns:minmax(0,1fr) 8ch 20ch 15ch; align-items:center; gap:12px;
+        container:host-details / inline-size;
+      }
+      .dshRemoteHostDetails>strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .dshRemoteHostMetadata { display:contents; font-variant-numeric:tabular-nums; }
+      .dshRemoteHostMetadata>span { min-width:0; }
+      .dshRemoteHostPluginVersion { display:flex; align-items:center; gap:5px; }
+      .dshRemoteHostUpdate { flex:none; font-weight:600; }
+      @container host-list (max-width:680px) {
+        .dshRemoteHostList>button>.dshRemoteHostDetails { display:flex; align-items:stretch; gap:2px; }
+        .dshRemoteHostMetadata { display:grid; grid-template-columns:8ch minmax(0,21ch) minmax(0,1fr); gap:2px 12px; }
+      }
+      @container host-details (max-width:360px) {
+        .dshRemoteHostMetadata { grid-template-columns:minmax(0,1fr); }
+        .dshRemoteHostMetadata>span:empty { display:none; }
+      }
       .dshRemoteHostList>button>small {
         flex:0 0 auto; min-width:52px; max-width:45%; display:inline-flex; align-items:center; justify-content:flex-end;
         gap:6px; text-align:end; white-space:nowrap;

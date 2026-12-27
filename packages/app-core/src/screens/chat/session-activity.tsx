@@ -17,6 +17,7 @@ import { BackgroundJobsCard, JobStatusGlyph, formatJobStats } from './background
 import { AgentStatusGlyph, AgentTeamCard, SubagentsCard, formatSubagentStats, formatTeamStats } from './agents'
 import { readTimeline } from '../../lib/harness-timeline'
 import { TimelineDock } from './timeline-dock'
+import { CodexGoalControls } from './codex-goal-controls'
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
@@ -83,12 +84,13 @@ export function SessionActivityDock({
       section: current.scope === panelScopeKey && current.section === section ? undefined : section,
     }))
   const [activeModalState, setActiveModalState] = useState<{
+    editGoal?: boolean
     scope: string
     section: 'todos' | 'goal' | 'jobs' | 'subagents' | 'team' | undefined
   }>({ scope: panelScopeKey, section: undefined })
   const activeModal = activeModalState.scope === panelScopeKey ? activeModalState.section : undefined
-  const setActiveModal = (section: 'todos' | 'goal' | 'jobs' | 'subagents' | 'team' | undefined) =>
-    setActiveModalState({ scope: panelScopeKey, section })
+  const setActiveModal = (section: 'todos' | 'goal' | 'jobs' | 'subagents' | 'team' | undefined, editGoal = false) =>
+    setActiveModalState({ scope: panelScopeKey, section, editGoal })
   const { height } = useWindowDimensions()
   const detailsHeight = Math.min(180, height * 0.24)
   const modalDetailsHeight = Math.min(380, height * 0.52)
@@ -212,10 +214,12 @@ export function SessionActivityDock({
     {effectiveMode !== 'compact' && goal && <Disclosure title={`${copy.goal} · ${goal.objective}`} trailing={<Text style={styles.status}>{phase(goal.phase)}</Text>}
       icon={goal.phase === 'paused' ? <PauseCircle size={18} color={colors.muted} /> : <Flag size={18} color={colors.muted} />}
       open={expanded === 'goal'} onPress={() => toggle('goal')}>
-      <ScrollView style={[styles.details, { maxHeight: detailsHeight }]} nestedScrollEnabled>
+      <ScrollView style={[styles.details, { maxHeight: detailsHeight }]} nestedScrollEnabled keyboardShouldPersistTaps="handled">
         <Text selectable selectionColor={colors.outlineWidth > 0 ? colors.selectionBg : undefined} style={styles.detailText}>{String(goal.objective)}</Text>
         <Text style={styles.muted}>{phase(goal.phase)}{typeof projection?.roundsStarted === 'number' && typeof goal.maxGoalRounds === 'number' ? ` · ${projection.roundsStarted}/${goal.maxGoalRounds}` : ''}</Text>
         {record(goal.blockedReason) && typeof goal.blockedReason.message === 'string' && <Text selectable selectionColor={colors.outlineWidth > 0 ? colors.selectionBg : undefined} style={styles.detailText}>{goal.blockedReason.message}</Text>}
+        {session.backend === 'codex' && <CodexGoalControls key={panelScopeKey}
+          sessionId={session.sessionId} objective={String(goal.objective)} status={String(goal.phase)} />}
       </ScrollView>
     </Disclosure>}
 
@@ -279,6 +283,12 @@ export function SessionActivityDock({
               {phase(goal.phase)}
             </Text>
           </Pressable>
+        )}
+
+        {hasGoal && goal && session.backend === 'codex' && (
+          <CodexGoalControls key={panelScopeKey} sessionId={session.sessionId}
+            objective={String(goal.objective)} status={String(goal.phase)}
+            onEdit={() => setActiveModal('goal', true)} />
         )}
 
         {hasJobs && (
@@ -401,6 +411,7 @@ export function SessionActivityDock({
 
     <SheetModal
       visible={sheetOpen}
+      avoidKeyboard
       onClose={() => setActiveModal(undefined)}
       presentation="sheet"
     >
@@ -443,7 +454,7 @@ export function SessionActivityDock({
               <X size={18} color={colors.muted} />
             </Pressable>
           </View>
-          <ScrollView style={{ maxHeight: modalDetailsHeight }} nestedScrollEnabled>
+          <ScrollView style={{ maxHeight: modalDetailsHeight }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             <Text selectable selectionColor={colors.outlineWidth > 0 ? colors.selectionBg : undefined} style={styles.goalObjective}>{String(goal.objective)}</Text>
             <Text style={styles.muted}>
               {phase(goal.phase)}
@@ -454,6 +465,9 @@ export function SessionActivityDock({
             {record(goal.blockedReason) && typeof goal.blockedReason.message === 'string' && (
               <Text selectable selectionColor={colors.outlineWidth > 0 ? colors.selectionBg : undefined} style={styles.goalBlocked}>{goal.blockedReason.message}</Text>
             )}
+            {session.backend === 'codex' && <CodexGoalControls key={panelScopeKey}
+              initialEditing={activeModalState.editGoal === true}
+              sessionId={session.sessionId} objective={String(goal.objective)} status={String(goal.phase)} />}
           </ScrollView>
         </View>
       )}
