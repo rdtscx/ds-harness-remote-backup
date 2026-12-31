@@ -13,7 +13,7 @@ import { codexHistoryPages } from '../codex/thread-pages.js'
 import { CODEX_HISTORY_PAGE_MAX_MESSAGES } from '../codex/virtual-values.js'
 import { goAcpHistory, goCodexHistory, restorePromptIds } from './history.js'
 import { HiveFeeds, hiveId, nodeName } from './feed.js'
-import { createDsh, dshWorkspaces, DshSession, type DshCarrier } from './dsh.js'
+import { ChooseWorkspace, createDsh, dshWorkspaces, DshSession, type DshCarrier } from './dsh.js'
 import { acceptsMode, acpModeCatalog, bypass, goOptions, isOrdinaryToolPermission, codexOptions, confirmedCodexMode, directMode, type DirectMode, type ModeOption } from './modes.js'
 import { Room, agentId, maxRoomMembers, roomRequests, type Guest } from './room.js'
 import { GuestRooms, guestWorkspace, type VisitingSeat } from './guest.js'
@@ -109,18 +109,35 @@ function rejectedRequest(payload: unknown, issue: z.core.$ZodIssue, logger?: Saf
   const operation = schema?.shape.op.value ?? 'unknown'
   const field = Object.keys(schema?.shape ?? {}).find(key => key === issue.path[2]) ?? 'request'
   const reason = issue.code
+  // members[] carries the same per-seat fields as the legacy agents[]/modes pairs.
+  const member = field === 'members' && typeof issue.path[3] === 'number' ? issue.path[3] : -1
+  const memberKey = member >= 0 ? issue.path[4] : undefined
   let hint = 'Unsupported Agent operation or arguments.'
   if (field === 'decision' || (operation === 'ask-answer' && field === 'option')) {
     hint = 'This Host supports Allow once or Reject. Answer each pending request separately.'
-  } else if (field === 'mode' || field === 'modes') {
-    const member = field === 'modes' && Array.isArray(request.agents) ? request.agents.indexOf(issue.path[3]) : -1
-    hint = (member >= 0 ? `Member #${member + 1}: ` : '') + 'Choose a supported permission mode. Use Default for ACP or DSH and Auto for Codex.'
-  } else if ((field === 'agents' || field === 'first') && reason === 'too_big') {
+  } else if (field === 'mode' || field === 'modes' || memberKey === 'mode') {
+    const key = issue.path[3]
+    const index = field === 'modes'
+      ? (Array.isArray(request.agents)
+          ? request.agents.indexOf(key)
+          // A seat with its own members[].mode ignores modes[agent], so name one that uses the modes entry.
+          : array(request.members).findIndex(seat => {
+              const entry = record(seat)
+              return entry.agent === key && entry.mode === undefined
+            }))
+      : member
+    hint = (index >= 0 ? `Member #${index + 1}: ` : '') + 'Choose a supported permission mode. Use Default for ACP or DSH and Auto for Codex.'
+  } else if ((field === 'agents' || field === 'members' || field === 'first') && reason === 'too_big' && member < 0) {
     hint = `Select at most ${issue.maximum} members.`
+  } else if (member >= 0 && reason === 'too_big') {
+    // A per-seat string (name/cwd/model/effort/session) hit its own max(), not the seat count.
+    hint = `Shorten Member #${member + 1}'s ${string(memberKey) ?? 'field'} to ${issue.maximum} characters or fewer.`
   } else if (field === 'text' && reason === 'too_big') {
     hint = `Shorten the room message to ${issue.maximum} characters or fewer.`
-  } else if (field === 'cwd' || field === 'folders') {
+  } else if (field === 'cwd' || field === 'folders' || memberKey === 'cwd') {
     hint = 'Select an existing workspace on the host.'
+  } else if (reason === 'custom' && issue.message === 'provide agents or members') {
+    hint = 'Use agents or members for the seats of a new room.'
   } else if (field === 'placement') {
     hint = 'Wait for the current turn to finish before sending another message.'
   } else if (field === 'feed') {
@@ -350,7 +367,7 @@ class Session {
 export class HiveHost {
   private readonly feeds: HiveFeeds
   private readonly guests: GuestRooms
-  private readonly observers: CodexObservers
+  private observers: CodexObservers
   private readonly deletedRooms = new Set<string>()
   private readonly changingRooms = new Set<string>()
   private readonly rooms = new Map<string, Room>()
@@ -368,6 +385,7 @@ export class HiveHost {
     private readonly codexRoots: () => Promise<string[]> = async () => [],
     private readonly submissions = new CodexSubmissions(),
     private readonly peerDeviceId = 'local',
+    private goOwnerWatch = false,
   ) {
     this.feeds = new HiveFeeds(
       (room, host) => this.rooms.get(room)?.invited(host) ?? this.guests.follows(room, host),
@@ -382,7 +400,12 @@ export class HiveHost {
       host => this.guests.disconnected(host),
     )
     this.guests = new GuestRooms(this.feeds, (seat, text) => this.visit(seat, text))
-    this.observers = new CodexObservers(this.feeds,
+    this.feeds.setGoOwnerWatch(goOwnerWatch)
+    this.observers = this.createObservers()
+  }
+
+  private createObservers(): CodexObservers {
+    return new CodexObservers(this.feeds,
       (id, cwd, check) => this.codexHistory(id, cwd, undefined, false, false, check),
       threadId => this.peer.hiveRevision?.(threadId) ?? this.peer.call({ method: 'thread/read', params: { threadId, includeTurns: false } }),
       this.peer.probeHiveDesktop?.bind(this.peer))
@@ -535,12 +558,25 @@ export class HiveHost {
     })()
   }
 
-  private readonly ownerLifetime = new AbortController()
+  private ownerLifetime = new AbortController()
+
+  setGoOwnerWatch(enabled: boolean) {
+    if (this.closed || enabled === this.goOwnerWatch) return
+    this.goOwnerWatch = enabled
+    this.feeds.setGoOwnerWatch(enabled)
+    if (!enabled) {
+      this.ownerLifetime.abort()
+      this.observers.close()
+    } else if (this.feeds.directRole() !== 'restricted') {
+      this.ownerLifetime = new AbortController()
+      this.observers = this.createObservers()
+    }
+  }
 
   private get directGo() {
     // A reconnect can restore watch({key}) without repeating the protocol
     // probe. The permission comes from the paired RPC, never a node id.
-    return process.env.DSH_GO_OWNER_WATCH === '1' && !!this.peerDeviceId
+    return this.goOwnerWatch && !!this.peerDeviceId
       && this.peerDeviceId !== 'local' && !this.ownerLifetime.signal.aborted && this.feeds.directRole() !== 'restricted'
   }
 
@@ -807,13 +843,13 @@ export class HiveHost {
     }
   }
 
-  private async acpSessions(backend: string, cwd?: string) {
+  private async acpSessionPage(backend: string, cwd?: string, offset = 0) {
     const path = cwd && cwd !== '~' ? cwd : ''
     const page = record(await this.acp!.call({ method: 'dsh/sessionList', params: {
-      backend, path, offset: 0, limit: 100, prewarm: false,
+      backend, path, offset, limit: 100, prewarm: false,
     } }))
     if (this.closed || !Array.isArray(page.items)) throw new Error('unavailable')
-    return page.items.flatMap(value => {
+    const sessions = page.items.flatMap(value => {
       const item = record(value)
       const id = string(item.conversationId)
       const folder = string(item.cwd)
@@ -823,12 +859,28 @@ export class HiveHost {
         typeof date === 'number' && Number.isSafeInteger(date) && date > 0)
       return [{ id, cwd: folder, title: string(item.title), updatedAt }]
     })
+    // The gateway counts raw rows, including entries without a usable cwd.
+    const firstId = string(record(page.items[0]).conversationId)
+    const nextOffset = page.hasMore === true && page.items.length > 0 ? offset + page.items.length : undefined
+    return { sessions, firstId, nextOffset }
+  }
+
+  private async acpHistoryCwd(backend: string, sessionId: string) {
+    const seen = new Set<string>()
+    // Stop at the gateway's offset limit or if the catalog ignores pagination.
+    for (let offset = 0; offset <= 100_000;) {
+      const { sessions, firstId, nextOffset } = await this.acpSessionPage(backend, undefined, offset)
+      const match = sessions.find(item => item.id === sessionId)
+      if (match) return match.cwd
+      if (nextOffset === undefined || !firstId || seen.has(firstId)) break
+      seen.add(firstId)
+      offset = nextOffset
+    }
+    throw new Error('unavailable')
   }
 
   private async acpHistory(backend: string, sessionId: string, cwd?: string, limit = 100) {
-    const workspacePath = cwd && cwd !== '~' ? cwd :
-      (await this.acpSessions(backend)).find(item => item.id === sessionId)?.cwd
-    if (!workspacePath) throw new Error('choose-workspace')
+    const workspacePath = cwd && cwd !== '~' ? cwd : await this.acpHistoryCwd(backend, sessionId)
     // The gateway verifies the backend and canonical directory against its own catalog.
     const page = await this.acp!.call({ method: 'dsh/sessionHistory', params: {
       backend, sessionId: backend + ':' + sessionId, workspacePath, maxMessages: Math.min(limit, 200),
@@ -918,7 +970,7 @@ export class HiveHost {
         let cwd = target.cwd
         if (!cwd || cwd === '~') {
           const roots = array(await this.acp!.call({ method: 'dsh/workspaceList', params: { backend: agent.acp } }))
-          if (roots.length !== 1) throw new Error('choose-workspace')
+          if (roots.length !== 1) throw new ChooseWorkspace()
           cwd = hiveFolder.parse(record(roots[0]).path)
         }
         if (this.closed) throw new Error('closed')
@@ -929,7 +981,7 @@ export class HiveHost {
         if (!cwd || cwd === '~') {
           const projects = record(await this.peer.call({ method: 'project/list', params: { limit: 2 } }))
           const roots = array(projects.data).flatMap(project => array(record(project).roots))
-          if (roots.length !== 1 || projects.nextCursor) throw new Error('choose-workspace')
+          if (roots.length !== 1 || projects.nextCursor) throw new ChooseWorkspace()
           cwd = hiveFolder.parse(record(roots[0]).path)
         }
         if (this.closed) throw new Error('closed')
@@ -1061,11 +1113,16 @@ export class HiveHost {
       if (error instanceof RoomLimit) {
         return { ok: false, error: { code: 'busy', message: 'This connection has too many active room members. Remove a member or delete a room.' } }
       }
+      const operation = parsed.data.args.request.op
+      if (error instanceof ChooseWorkspace) {
+        logger?.warn('hive request rejected', { operation, field: 'cwd', reason: 'choose-workspace' })
+        return { ok: false, error: { code: 'choose-workspace', message: 'Select a workspace on the host. If none are available, add one first.' } }
+      }
       if (error instanceof ModeUnavailable) {
-        const operation = parsed.data.args.request.op
         logger?.warn('hive request rejected', { operation, field: 'mode', reason: 'unavailable' })
         return { ok: false, error: { code: 'unsupported', message: 'This agent does not offer the selected mode. Choose its default mode.' } }
       }
+      logger?.warn('hive request failed', { operation })
       return { ok: false, error: { code: 'failed', message: 'Agent operation could not be confirmed.' } }
     }
   }
@@ -1092,7 +1149,7 @@ export class HiveHost {
     }
     if (req.op === 'sessions') {
       const agent = this.agent(req.backend)
-      if (agent.acp) return { sessions: await this.acpSessions(agent.acp, req.cwd) }
+      if (agent.acp) return { sessions: (await this.acpSessionPage(agent.acp, req.cwd)).sessions }
       if (agent.id !== 'codex') return { sessions: [] }
       const filter = req.cwd && req.cwd !== '~' ? { cwd: req.cwd } : {}
       // The Go sessions response has no continuation token. Follow all bounded
@@ -1128,27 +1185,36 @@ export class HiveHost {
       return (await this.open(this.agent(req.backend), req.target, req.mode)).attachment()
     }
     if (req.op === 'room-open') {
-      if (req.agents[0]!.includes('@') || this.rooms.size >= 16) throw new Error('invalid-room')
-      for (const [id, mode] of Object.entries(req.modes ?? {})) {
-        if (!req.agents.includes(id)) throw new ModeUnavailable()
-        if (id.includes('@')) {
-          if (mode !== (id.startsWith('codex@') ? 'auto' : 'default')) throw new ModeUnavailable()
-        } else if (!acceptsMode(this.agent(id), mode)) throw new ModeUnavailable()
+      const seats = req.members
+        ? req.members.map(member => ({ address: member.agent, mode: member.mode ?? req.modes?.[member.agent],
+          cwd: member.cwd, first: member.first ?? req.first?.includes(member.agent) ?? false }))
+        : req.agents!.map(address => ({ address, mode: req.modes?.[address], cwd: undefined as string | undefined,
+          first: req.first?.includes(address) ?? false }))
+      const addresses = seats.map(seat => seat.address)
+      if (addresses[0]!.includes('@') || this.rooms.size >= 16) throw new Error('invalid-room')
+      for (const id of Object.keys(req.modes ?? {})) {
+        if (!addresses.includes(id)) throw new ModeUnavailable()
       }
-      if (req.first?.some(a => !req.agents.includes(a))) throw new Error('unknown-seat')
-      const agents = req.agents.map(address => {
-        const [id, host] = address.split('@')
+      if (req.first?.some(a => !addresses.includes(a))) throw new Error('unknown-seat')
+      for (const seat of seats) {
+        if (!seat.mode) continue
+        if (seat.address.includes('@')) {
+          if (seat.mode !== (seat.address.startsWith('codex@') ? 'auto' : 'default')) throw new ModeUnavailable()
+        } else if (!acceptsMode(this.agent(seat.address), seat.mode)) throw new ModeUnavailable()
+      }
+      const agents = seats.map(seat => {
+        const [id, host] = seat.address.split('@')
         if (!host) return this.agent(id!)
         const remote = this.feeds.remoteAgent(host, id!)
-        return { host, agent: { id: remote.id, label: remote.label ?? remote.id }, cwd: req.folders?.[host] }
+        return { host, agent: { id: remote.id, label: remote.label ?? remote.id }, cwd: seat.cwd ?? req.folders?.[host] }
       })
       const occupied = this.occupied()
       if (occupied + agents.filter(a => !('host' in a)).length > maxRoomMembers) throw new RoomLimit()
       const members: (Session | Guest)[] = []
       try {
-        for (const agent of agents) {
+        for (const [at, agent] of agents.entries()) {
           if ('host' in agent) members.push(agent)
-          else members.push(await this.open(agent, { kind: 'create', cwd: req.cwd }, req.modes?.[agent.id], true))
+          else members.push(await this.open(agent, { kind: 'create', cwd: seats[at]!.cwd ?? req.cwd }, seats[at]!.mode, true))
         }
         for (const member of members) {
           if ('host' in member) this.feeds.remoteAgent(member.host, member.agent.id)
@@ -1174,8 +1240,9 @@ export class HiveHost {
       for (const member of members) if (!('host' in member)) this.sessions.set(member.key, member)
       this.rooms.set(room.id, room)
       this.publish()
+      const starters = req.each ? [] : seats.flatMap((seat, at) => seat.first ? [room.seatOrder[at]!] : [])
       try {
-        await room.say(req.text, undefined, true, req.each ? undefined : req.first)
+        await room.say(req.text, undefined, true, undefined, starters.length ? starters : undefined)
       } catch (error) {
         // Opening sends settle individually. Only pre-dispatch validation can fail here.
         await this.deleteRoom(room)
